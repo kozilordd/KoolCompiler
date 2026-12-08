@@ -13,9 +13,9 @@ print_toggles :: proc() {
     toggles : []string = {"print_lexing", "print_parsing"}
     //fmt.println("TEST")
     fmt.printfln("Here's a list of available toggles:\n%v", toggles)
-    fmt.println("If you ever wish to print the list again, invoke the #TOGGLES command")
 }
 
+/*
 @init
 setup_fmt :: proc "contextless" ()
 {
@@ -26,6 +26,7 @@ setup_fmt :: proc "contextless" ()
 
     fmt.register_user_formatter(str.Intern_Entry, InternEntry_format)
 }
+*/
 ReplSignal :: enum
 {
     None,
@@ -59,6 +60,7 @@ repl : ReplSignature : proc(switches : ^ReplSwitches) -> ReplSignal
     if "not_first_run" not_in switches {
         toggle_switch(switches, "not_first_run", persistentAlloc)
         print_toggles()
+        fmt.println("If you ever wish to print the list again, invoke the #TOGGLES command")
     }
     buf := [256]byte{}
     //FIX: Need to handle errors here
