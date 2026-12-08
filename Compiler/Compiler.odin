@@ -162,7 +162,6 @@ repl : ReplSignature : proc(switches : ^ReplSwitches) -> ReplSignal
     }
     if "print_parsing" in switches do fmt.println("[Parsing]")
 
-    fmt.println("Yahooo")
     tokenIter := tokens[:]
     
     //skip_whitespace_or_newline(&tokenIter)
