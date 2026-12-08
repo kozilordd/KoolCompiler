@@ -1,0 +1,244 @@
+package Sample
+
+//Comment: Mutable global variable declaration
+mut mutGlobalVar : int = 12
+
+immutVar : int = 19291 //This is a comment, this should be ignored by the compiler.
+constNum : int : 1984 //Constants must have their values assigned at the time of declaration. Literally 1984
+v := 12 //Type is inferred when it isn't provided after the colon
+otherV :     = 12 // This also means that the colon and equals are still separate operators, and NOT a special "declare assign" operator 
+test_func :: fn(a, b : int) -> int
+    return a + b
+//This is using type inference, and expands behind the scenes into:
+test_func : fn(int, int) -> int : fn(a, b : int) -> int
+    return a + b 
+//Which can be shortened into
+test_func : fn(int, int) -> int : fn(a, b)
+    return a + b
+//Since, the types of params are known, the implementation declaration does not need to state them
+//This is useful for say, callbacks:
+func_that_calls_back :: fn(a, b : int, resultPrinter : fn(int))
+    resultPrinter(a + b)
+
+func_that_calls_back(12, 31, fn(n) { fmt.print(n) })
+
+
+
+
+Message :: union {
+    Quit         : nil,
+    Move         : {x, y : i32},
+    Write        : string,
+    ChangeColour : [3]i32, 
+}
+
+m : Message = .Write("someStr")
+m := Message.Write("someStr")
+
+writeMessage := m[Write]
+
+Option :: union(T : type) {
+    Some : T,
+}
+
+o : Option(string) = "abcd" => $.Some()
+match x$.TypeOf {
+    fn()         => 1
+    fn() -> bool => y
+}
+
+match_keyword :: fn(t : ^Token) {
+    t.Kind, t.Type = match t.Literal {
+        "if"       => .If,       .Keyword
+        "else"     => .Else      .Keyword
+        "for"      => .For       .Keyword
+        "in"       => .In        .Keyword
+        "do"       => .Do        .Keyword
+        "continue" => .Continue, .Keyword
+        "break"    => .Break,    .Keyword
+        "match"    => .Match,    .Keyword
+        "struct"   => .Struct,   .Keyword
+        "fn"       => .Fn,       .Keyword
+        "union"    => .Union,    .Keyword
+        "nil"      => .Nil,      .Keyword
+        "true"     => .True,     .Keyword
+        "false"    => .False,    .Keyword
+
+        "#panic"   => .Panic,    .Directive
+        "#assert"  => .Assert,   .Directive
+        "#message  => .Message,  .Directive
+        _          =>
+    }
+    return
+}
+
+
+
+fn describe_state_quarter(coin: Coin) -> Option<String> {
+    let Coin::Quarter(state) = coin else {
+        return None;
+    };
+
+    if state.existed_in(1900) {
+        Some(format!("{state:?} is pretty old, for America!"))
+    } else {
+        Some(format!("{state:?} is relatively new."))
+    }
+}
+
+Coin :: union {
+    Penny, Nickel, Dime : nil,
+    Quarter : UsState,
+}
+describe_state_quarter :: fn(coin : Coin) -> Maybe<string> {
+    state := coin.[Quarter] or_else {
+        return nil
+    }
+
+    if state => existed_in(1900) {
+        return .Some(fmt.aformat("{state} is pretty old"))
+    }
+}
+
+
+lex_symbol :: fn(ctx : ^LexingContext) -> Maybe<Token> {
+    token := Token{}
+    token.Position = ctx.Position
+
+    token.Kind, token.Literal = match ctx.Current {
+        //Simple cases
+        '$' => .Dollar,       "$"
+
+        '(' => .LeftParen,    "("
+        ')' => .RightParen,   ")"
+        '{' => .LeftBrace,    "{"
+        '}' => .RightBrace,   "}"
+        '[' => .LeftBracket,  "["
+        ']' => .RightBracket, "]"
+
+        ',' => .Comma,        ","
+        '.' => .Selector,     ","
+        ':' => .Colon,        ":"
+        ';' => .Semicolon,    ";"
+
+        //Complex cases
+        '!' => {
+            ctx_next(ctx, false)
+            <| match ctx.Current {
+                _   => .Not,   "!"
+                '=' => .NotEq, "!="
+            } 
+        }    
+        '=' => {
+            ctx_next(ctx, false)
+            <| match ctx.Current {
+                _   => .Assign, "="
+                '=' => .Equal,  "=="
+                '>' => .Pipe,   "=>"
+            } 
+        }
+        '<' => {
+            ctx_next(ctx, false)
+            <| match ctx.Current {
+                _   => .Lesser,    "<"
+                '=' => .LesserEq,  "<="
+                '<' =>  
+                    ctx_next(ctx, false)
+                    <| match ctx.Current {
+                        _   => .ShiftLeft,   "<<"  
+                        '=' => .ShiftLeftEq, "<<="
+                        '%' => 
+                            ctx_next(ctx, false)
+                            <| match ctx.Current {
+                                _   => .RotateLeft,   "<<%"
+                                '=' => .RotateLeftEq, "<<%="
+                            }                   
+                    }
+            }
+        }  
+        '>' => {
+            ctx_next(ctx, false)
+            <| match ctx.Current {
+                _   => .Greater,    ">"
+                '=' => .GreaterEq,  ">="
+                '>' =>  
+                    ctx_next(ctx, false)
+                    <| match ctx.Current {
+                        _   => .ShiftRight,   ">>"  
+                        '=' => .ShiftRightEq, ">>="
+                        '>' => 
+                            ctx_next(ctx, false)
+                            <| match ctx.Current {
+                                _   => .ShiftRightAr,   ">>>"
+                                '=' => .ShiftRightArEq, ">>>="
+                            }                  
+                        '%' => 
+                            ctx_next(ctx, false)
+                            <| match ctx.Current {
+                                _   => .RotateRight,   ">>%"
+                                '=' => .RotateRightEq, ">>%="
+                            }  
+                    }
+            }   
+        }      
+        '+' => {
+            ctx_next(ctx, false)
+            <| match ctx.Current {
+                _   => .Add,   "+"
+                '=' => .AddEq, "+="
+            }
+        }       
+        '-' => {
+            ctx_next(ctx, false)
+            <| match ctx.Current {
+                _   => .Sub,   "-"
+                '=' => .SubEq, "-="
+                '>' => .Arrow, "->"
+            }
+        }      
+        '*' => {
+            ctx_next(ctx, false)
+            <| match ctx.Current {
+                _   => .Mul,   "="
+                '=' => .MulEq, "*="
+            }
+        }      
+        '/' => {
+            ctx_next(ctx, false)
+            <| match ctx.Current {
+                _   => .Div,   "/"
+                '=' => .DivEq, "/="
+            }
+        }      
+        '%' => {
+            ctx_next(ctx, false)
+            <| match ctx.Current {
+                _   => .Mod,   "/"
+                '=' => .ModEq, "/="
+            }
+        }    
+        //bitwise ops
+        '|' => {
+            ctx_next(ctx, false)
+            <| match ctx.Current {
+                _   => .Or,      "|"
+                '=' => .OrEq,    "|="
+                '|' => .OrShort, "||"
+            }
+        }
+        '&' => {
+            ctx_next(ctx, false)
+            <| match ctx.Current {
+                _   => .And,      "&"
+                '=' => .AndEq,    "&="
+                '&' => .AndShort, "&&"
+            }
+        }
+        _ => {
+            return nil
+        }
+    }
+    ctx_next(ctx, false)
+    return token
+}
+

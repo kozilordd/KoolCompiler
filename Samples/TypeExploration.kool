@@ -1,0 +1,37 @@
+call(a, b, c => f(), x, y, z)
+
+sum := a, b, c => sum_of_3()
+
+a, b, c := n => f()
+
+
+Map :: struct(TKey, TVal : type)
+
+map := Map<TKey, TVal>{}
+arr := Array<i32>{}
+map_init<string, i32>(&map)
+
+Set :: Map$(TVal = nil)
+
+append     :: fn(l : List<$T>, val : T)
+append     :: fn$(T : type)(l : List($T), val : T)
+append_i32 :: append$i32
+
+
+append :: fn(l : List, val : List$.T)
+exists :: fn(m : Map, val : m$.TVal) -> bool
+dynamic_append : fn(List(i32), i32) = append$(i32)
+
+
+operator *  :: fn(a, b : LargeMatrix)
+operator *= :: fn(a : &LargeMatrix, b : LargeMatrix)
+operator [] :: fn(mat : &LargeMatrix, x, y : i32) -> &f32
+
+operator []  :: fn(map : Map, k : map$.TKey) -> map$.TVal 
+
+operator []= :: fn(map : Map, v : map$.TVal, k : map$.TKey)
+
+zero_init :: fn$(T : type) -> ret : T {
+    memset(&ret, ret$.SizeOf, 0)
+    return
+}
