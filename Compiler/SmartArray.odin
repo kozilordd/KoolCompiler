@@ -40,29 +40,29 @@ SmartArray_make_cap :: proc($T : typeid/SmartArray($E, $N), cap : int, allocator
     }
 }
 
-SmartArray_cap :: proc(arr : SmartArray($E, $N)) -> i32 {
+SmartArray_cap :: proc(arr : SmartArray($E, $N)) -> int {
     switch v in arr._variants {
         case:               return 0
-        case [dynamic]T:    return cap(v)
-        case [dynamic; N]T: return cap(v)
+        case [dynamic]E:    return cap(v)
+        case [dynamic; N]E: return cap(v)
     }
 }
 
-SmartArray_len :: proc(arr : SmartArray($E, $N)) -> i32 {
+SmartArray_len :: proc(arr : SmartArray($E, $N)) -> int {
     switch v in arr._variants {
         case:               return 0
-        case [dynamic]T:    return len(v)
-        case [dynamic; N]T: return len(v)
+        case [dynamic]E:    return len(v)
+        case [dynamic; N]E: return len(v)
     }
 }
 SmartArray_is_empty :: proc(arr : SmartArray($E, $N)) -> bool {
     return SmartArray_len == 0
 }
-SmartArray_slice :: proc(arr : SmartArray($E, $N)) -> i32 {
-    switch v in arr._variants {
-        case:               return 0
-        case [dynamic]T:    return v[:]
-        case [dynamic; N]T: return v[:]
+SmartArray_slice :: proc(arr : ^SmartArray($E, $N)) -> []E {
+    switch &v in arr._variants {
+        case:               return nil
+        case [dynamic]E:    return v[:]
+        case [dynamic; N]E: return v[:]
     }
 }
 

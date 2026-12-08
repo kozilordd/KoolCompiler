@@ -18,6 +18,7 @@ Asts :: union {
     ErrorExpr,
     Expr,
     ListExpr,
+    UnaryExpr,
     BinaryExpr,
     IdentifierExpr,
     NumberExpr,
@@ -29,13 +30,15 @@ Ast :: struct {
 Expr :: struct {
 
 }
-
+UnaryExpr :: struct {
+    Operand : Maybe(^Ast),
+}
 BinaryExpr :: struct {
     Left : ^Ast,
     Right : Maybe(^Ast),
 }
 ErrorExpr :: struct {ErronousNode : Maybe(^Ast), Message : string} 
-ListExpr :: distinct SmartArray(^Ast, 4) 
+ListExpr :: distinct SmartArray(Maybe(^Ast), 4) 
 
 FnExpr :: struct {
     Params  : ListExpr,
@@ -86,7 +89,38 @@ parse_expr_iter :: proc(tokens : ^[]Token) -> (^Ast, bool) {
 }
 parse_expr :: proc(tokens : ^[]Token) -> Maybe(^Ast) {
     skip_whitespace_or_newline(tokens)
-    return parse_binary_expr(tokens, 0)
+    return parse_list_expr(tokens)
+}
+
+parse_list_expr :: proc(tokens : ^[]Token) -> Maybe(^Ast) {
+    skip_whitespace_or_newline(tokens)
+
+    first : ^Ast
+    firstOk : bool
+    first, firstOk = parse_binary_expr(tokens, 0).?
+    if !firstOk do return nil
+
+    lastComma : Token
+    list := SmartArray_make(ListExpr)
+    SmartArray_append(&list, first)
+    for {
+        skip_whitespace_or_newline(tokens)
+        t, _ := peek_one(tokens)
+        if t.Kind != .Comma do break
+        skip_one(tokens)
+        lastComma = t
+        
+        next, nextOk := parse_binary_expr(tokens, 2).?
+        if !nextOk do break 
+        
+        SmartArray_append(&list, next)
+    }
+
+    if SmartArray_len(list) == 1 do return first
+
+    node := new(Ast)
+    node^ = {lastComma, list}
+    return node
 }
 
 parse_incr_prec :: proc(tokens : ^[]Token, left : ^Ast, prec : int) -> ^Ast {
@@ -166,8 +200,10 @@ parse_atom :: proc(tokens : ^[]Token, expected : TokenKind = nil) -> Maybe(^Ast)
             if token.Kind == expected do return nil
             Variant = ErrorExpr{nil, fmt.aprintf("Unexpected token: '%v'", token.Literal)}
         }
+        case .DecimalLiteral,
+             .IntegerLiteral: Variant = NumberExpr{}
         //case .Comma: return Ast{token, }
-        case .Identifier: 
+        case .Identifier:
         {
             Variant = IdentifierExpr{}
             next, _ := peek_one(tokens)
@@ -177,8 +213,6 @@ parse_atom :: proc(tokens : ^[]Token, expected : TokenKind = nil) -> Maybe(^Ast)
                 call^ = {}
             }
         }
-        case .DecimalLiteral,
-             .IntegerLiteral: Variant = NumberExpr{}
         
         case .LeftParen: {
             free(node)
@@ -200,6 +234,22 @@ parse_atom :: proc(tokens : ^[]Token, expected : TokenKind = nil) -> Maybe(^Ast)
             //skip_one(tokens)
             return n
         }
+        case .Sub,
+             .Not: {
+            free(node)
+
+            unary := new(Ast)
+            skip_whitespace_or_newline(tokens)
+            n := parse_binary_expr(tokens, 99999, .RightParen)
+            unary^ = Ast{token, UnaryExpr{n}}
+            if n == nil {
+                err := new(Ast)
+                err^ = {token, ErrorExpr{unary, "Expected a right-side operand for a unary operator"}}
+                return err
+            }
+            return unary
+        }
+
     }
 
     return node
@@ -219,15 +269,28 @@ print_node :: proc(n : Ast) {
     fmt.print(flush = true)
 
 }
-
 print_node_indent :: proc(n : Ast, indent : ^int, printIndent : bool = true) {
+    p_name_token :: proc(n : Ast) {
+        fmt.print(reflect.union_variant_typeid(n.Variant))
+        fmt.print("(")
+        fmt.print(n.Token.Literal)
+        fmt.print(")")
+    }
+    p_name_token_nl :: proc(n : Ast) {
+        fmt.print(reflect.union_variant_typeid(n.Variant))
+        fmt.print("(")
+        fmt.print(n.Token.Literal)
+        fmt.println(")")
+    }
+    err_nil :: proc() {
+        fmt.print("\e[0;31m")
+        fmt.println("nil")
+        fmt.print("\e[0m")
+    }
+
+
     #partial switch variant in n.Variant {
-        case: {
-            fmt.print(reflect.union_variant_typeid(n.Variant))
-            fmt.print("(")
-            fmt.print(n.Token.Literal)
-            fmt.println(")")
-        }
+        case: p_name_token_nl(n)
         case ErrorExpr: {
             fmt.print("\e[0;31m")
             fmt.print("Error")
@@ -250,24 +313,51 @@ print_node_indent :: proc(n : Ast, indent : ^int, printIndent : bool = true) {
             if ok do print_node_indent(next^, indent)
             else do fmt.println()
         }
+        case UnaryExpr: {
+            p_name_token(n)
+            //indent^ += 1
+            //print_indents(indent^)
+            fmt.print("|> ")
+            if n, ok := variant.Operand.?; ok {
+                print_node_indent(n^, indent)
+            }
+            else do err_nil()
+
+            //indent^ -= 1
+        }
         case BinaryExpr: {
-            fmt.print(reflect.union_variant_typeid(n.Variant))
-            fmt.print("(")
-            fmt.print(n.Token.Literal)
-            fmt.println(")")
+            p_name_token_nl(n)
             indent^ += 1
+
             print_indents(indent^)
             print_node_indent(variant.Left^, indent)
+
+            print_indents(indent^)
             if n, ok := variant.Right.?; ok {
-                print_indents(indent^)
                 print_node_indent(n^, indent)
-            } else {
+            } 
+            else do err_nil()
+
+            indent^ -= 1
+        }
+        case ListExpr: {
+            //fmt.println(variant)
+            
+            p_name_token_nl(n)
+            indent^ += 1
+            l := variant
+            asts := SmartArray_slice(&l)
+            //fmt.printfln("%#v", asts)
+            
+            for a in asts {
                 print_indents(indent^)
-                fmt.print("\e[0;31m")
-                fmt.println("nil")
-                fmt.print("\e[0m")
+                if a, ok := a.?; ok {
+                    print_node_indent(a^, indent)
+                }
+                else do err_nil()
             }
             indent^ -= 1
+            
         }
     }
 }
@@ -286,7 +376,7 @@ op_prec :: proc(token : Token) -> int {
              .RotateLeftEq, .RotateRightEq:     
             return 1
         case .Comma:
-            return 1
+            return -1
         case .Colon:
             return 3
         case .LogicalOr:
