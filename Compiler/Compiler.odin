@@ -7,6 +7,14 @@ import "core:io"
 import "base:runtime"
 
 
+
+
+print_toggles :: proc() {
+    toggles : []string = {"print_lexing", "print_parsing"}
+    //fmt.println("TEST")
+    fmt.printfln("Here's a list of available toggles:\n%v", toggles)
+}
+
 @init
 setup_fmt :: proc "contextless" ()
 {
@@ -30,12 +38,27 @@ write_lexeme :: proc(l : Token, writer : io.Writer, format : string = "%v") -> (
     return io.write_string(writer, output)
 }
 ReplSwitches :: map[string]struct{}
+
+toggle_switch :: proc(switches : ^ReplSwitches, s : string, alloc : runtime.Allocator) {
+    if s in switches {
+            key, _ := delete_key(switches, s)
+            delete(key, alloc)
+        }
+        else {
+            s := str.clone(s, alloc)
+            switches[s] = {}
+        }
+}
 ReplSignature :: proc(switches : ^ReplSwitches) -> ReplSignal
 @(export)
 repl : ReplSignature : proc(switches : ^ReplSwitches) -> ReplSignal
 {   
     persistentAlloc := context.allocator
     context.allocator = context.temp_allocator
+    if "not_first_run" not_in switches {
+        toggle_switch(switches, "not_first_run", persistentAlloc)
+        print_toggles()
+    }
     buf := [256]byte{}
     //FIX: Need to handle errors here
     n, err := os.read(os.stdin, buf[:])
@@ -50,9 +73,6 @@ repl : ReplSignature : proc(switches : ^ReplSwitches) -> ReplSignal
         lexCtx.Input = str.reader_to_stream(&reader)
         str.intern_init(&lexCtx.Intern)
     }
-
-
-
 
     if str.has_prefix(text, "#GIGACHAD") 
     {
@@ -116,21 +136,20 @@ repl : ReplSignature : proc(switches : ^ReplSwitches) -> ReplSignal
     {
         panic("Invoked a panic!")
     }
-    if str.has_prefix(text, "#TOGGLE") {
+    if str.has_prefix(text, "#TOGGLES") {
+        panic("hu")
+        //print_toggles()
+        //return .None
+    }
+    else if str.has_prefix(text, "#TOGGLE") {
         s := str.trim_prefix(text, "#TOGGLE ")
         s = str.trim_space(s)
 
-        if s in switches {
-            key, _ := delete_key(switches, s)
-            delete(key, persistentAlloc)
-        }
-        else {
-            s := str.clone(s, persistentAlloc)
-            switches[s] = {}
-        }
+        toggle_switch(switches, s, persistentAlloc)        
 
         return .None
     }
+    
  
     //fmt.println(switches)
     lex_begin(&lexCtx)
@@ -143,6 +162,7 @@ repl : ReplSignature : proc(switches : ^ReplSwitches) -> ReplSignal
     }
     if "print_parsing" in switches do fmt.println("[Parsing]")
 
+    fmt.println("Yahooo")
     tokenIter := tokens[:]
     
     //skip_whitespace_or_newline(&tokenIter)

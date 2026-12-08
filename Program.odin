@@ -58,11 +58,9 @@ update_compiler :: proc(compilerLib : ^dn.Library, lastCompilerUpdate : ^time.Ti
 
     dir, err := os.get_working_directory(context.temp_allocator)
 
-
     fileDir := str.concatenate({dir, "/Compiler.dll"}, context.temp_allocator)
     newDir := str.concatenate({dir, "/Compiler_tmp.dll"}, context.temp_allocator)
-    win.CopyFileExW(win.utf8_to_wstring(fileDir),
-                    win.utf8_to_wstring(newDir), nil, nil, nil, 0)
+    os.rename(fileDir, newDir)
 
     lib, libLoaded := dn.load_library("./Compiler_tmp.dll")
     if !libLoaded do panic("Could not load the compiler, exiting...")
