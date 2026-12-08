@@ -13,6 +13,7 @@ print_toggles :: proc() {
     toggles : []string = {"print_lexing", "print_parsing"}
     //fmt.println("TEST")
     fmt.printfln("Here's a list of available toggles:\n%v", toggles)
+    fmt.println("If you ever wish to print the list again, invoke the #TOGGLES command")
 }
 
 @init
@@ -137,9 +138,8 @@ repl : ReplSignature : proc(switches : ^ReplSwitches) -> ReplSignal
         panic("Invoked a panic!")
     }
     if str.has_prefix(text, "#TOGGLES") {
-        panic("hu")
-        //print_toggles()
-        //return .None
+        print_toggles()
+        return .None
     }
     else if str.has_prefix(text, "#TOGGLE") {
         s := str.trim_prefix(text, "#TOGGLE ")
