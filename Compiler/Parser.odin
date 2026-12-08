@@ -92,7 +92,7 @@ parse_expr :: proc(tokens : ^[]Token) -> Maybe(^Ast) {
     return parse_list_expr(tokens)
 }
 
-parse_list_expr :: proc(tokens : ^[]Token) -> Maybe(^Ast) {
+parse_list_expr :: proc(tokens : ^[]Token, prec : int = 0) -> Maybe(^Ast) {
     skip_whitespace_or_newline(tokens)
 
     first : ^Ast
@@ -106,7 +106,11 @@ parse_list_expr :: proc(tokens : ^[]Token) -> Maybe(^Ast) {
     for {
         skip_whitespace_or_newline(tokens)
         t, _ := peek_one(tokens)
-        if t.Kind != .Comma do break
+        if t.Kind != .Comma {
+            node := new(Ast)
+            node^ = {lastComma, list}
+            return parse_binary_expr(tokens, 0, left = node)
+        }
         skip_one(tokens)
         lastComma = t
         
@@ -137,7 +141,7 @@ parse_incr_prec :: proc(tokens : ^[]Token, left : ^Ast, prec : int) -> ^Ast {
         skip_one(tokens)
         skip_whitespace_or_newline(tokens)
 
-        right := parse_binary_expr(tokens, nextPrec)
+        right := parse_list_expr(tokens, nextPrec)
         expr := new(Ast)
         expr^ = Ast{op, BinaryExpr{left, right}}
         if right == nil {
@@ -151,11 +155,15 @@ parse_incr_prec :: proc(tokens : ^[]Token, left : ^Ast, prec : int) -> ^Ast {
     return left
 }
 
-parse_binary_expr :: proc(tokens : ^[]Token, prec : int, expected : TokenKind = nil) -> Maybe(^Ast) {
+parse_binary_expr :: proc(tokens : ^[]Token, prec : int, expected : TokenKind = nil, left : ^Ast = nil) -> Maybe(^Ast) {
     skip_whitespace_or_newline(tokens)
-    left := new(Ast)
-    leftOk : bool
-    left, leftOk = parse_atom(tokens, expected).?
+    
+    left := left
+    leftOk := true
+    if left == nil {
+        left = new(Ast)
+        left, leftOk = parse_atom(tokens, expected).?
+    }
     if !leftOk do return nil
 
     for {
