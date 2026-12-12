@@ -53,7 +53,7 @@ update_compiler :: proc(compilerLib : ^dn.Library, lastCompilerUpdate : ^time.Ti
     
     fmt.println("\\\\Reloading the compiler...")
 
-    if compilerLib != nil do dn.unload_library(compilerLib^)
+    if compilerLib^ != nil do dn.unload_library(compilerLib^)
 
     dir, err := os.get_working_directory(context.temp_allocator)
 
