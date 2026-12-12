@@ -130,7 +130,7 @@ match_keyword :: proc(t : ^Token) {
     using t
     switch Literal {
         case "if":       Kind = .If
-        case "then":     Kind = .Else
+        case "then":     Kind = .Then
         case "else":     Kind = .Else
         case "for":      Kind = .For
         case "in":       Kind = .In
