@@ -206,6 +206,8 @@ parse_incr_prec :: proc(tokens : ^[]Token, left : ^Ast, prec : int) -> ^Ast {
 parse_assign_list_expr :: proc(tokens : ^[]Token) -> Maybe(^Ast) {
     skip_whitespace_or_newline(tokens)
 
+    needsType := false
+
     left : ^Ast
     {
         names := SmartArray_make(ListExpr)
@@ -232,11 +234,12 @@ parse_assign_list_expr :: proc(tokens : ^[]Token) -> Maybe(^Ast) {
     }
 
     skip_whitespace_or_newline(tokens)
-    isTyped := false
+    
 
     colon, isColon := try_consume(tokens, .Colon).?
     
     if isColon {
+        needsType = true
         skip_whitespace_or_newline(tokens)
 
         assign, _ :=  peek_one(tokens)
@@ -250,6 +253,7 @@ parse_assign_list_expr :: proc(tokens : ^[]Token) -> Maybe(^Ast) {
 
                 next, ok := parse_binary_expr(tokens, 0).?
                 if !ok do break
+                needsType = false
                 SmartArray_append(&types, next)
 
                 skip_whitespace(tokens)
@@ -261,8 +265,6 @@ parse_assign_list_expr :: proc(tokens : ^[]Token) -> Maybe(^Ast) {
 
             typesExpr, exists := realise_list(c, &types).?
             //if !typesValid do return nil
-            isTyped = exists
-
 
             left = new_ast(colon, DeclExpr{left, typesExpr})
         }
@@ -271,7 +273,8 @@ parse_assign_list_expr :: proc(tokens : ^[]Token) -> Maybe(^Ast) {
 
     skip_whitespace_or_newline(tokens)
     if assign, isAssign := try_consume(tokens, .Assign).?;isAssign {
-        types := SmartArray_make(ListExpr)
+        values := SmartArray_make(ListExpr)
+        needsType = false
         c : Token
 
         for {
@@ -279,7 +282,7 @@ parse_assign_list_expr :: proc(tokens : ^[]Token) -> Maybe(^Ast) {
 
             next, ok := parse_binary_expr(tokens, 0).?
             if !ok do break
-            SmartArray_append(&types, next)
+            SmartArray_append(&values, next)
 
             skip_whitespace(tokens)
             comma, isComma := try_consume(tokens, .Comma).?
@@ -288,11 +291,10 @@ parse_assign_list_expr :: proc(tokens : ^[]Token) -> Maybe(^Ast) {
             c = comma
         }
 
-        valuesExpr, valuesValid := realise_list(c, &types).?
-        
+        valuesExpr, valuesValid := realise_list(c, &values).?
+    
         left = new_ast(assign, BinaryExpr{left, valuesExpr})
         if !valuesValid do return new_error(assign, left, "Expected a value or a list of values for assignment")
-        isTyped = true
     } else if assign, isConstAssign := try_consume(tokens, .Colon).?;isConstAssign {
         types := SmartArray_make(ListExpr)
         c : Token
@@ -302,6 +304,7 @@ parse_assign_list_expr :: proc(tokens : ^[]Token) -> Maybe(^Ast) {
 
             next, ok := parse_binary_expr(tokens, 0).?
             if !ok do break
+        
             SmartArray_append(&types, next)
 
             skip_whitespace(tokens)
@@ -315,13 +318,12 @@ parse_assign_list_expr :: proc(tokens : ^[]Token) -> Maybe(^Ast) {
         
         left = new_ast(assign, BinaryExpr{left, valuesExpr})
         if !valuesValid do return new_error(assign, left, "Expected a value or a list of values for assignment")
-        isTyped = true
     }
 
-    if !isTyped do return new_error(colon, left, "Missing a type/type list in the declaration ")
+    if needsType do return new_error(colon, left, "Missing a type/type list in the declaration")
     return left
     
-    //return realise_list({Kind = .Continue}, &list)
+    //return realise_list({Kind =  .Continue}, &list)
 }
 is_assignment :: proc(token : Token) -> bool {
     return false
