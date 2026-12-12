@@ -283,9 +283,9 @@ parse_assign_list_expr :: proc(tokens : ^[]Token) -> Maybe(^Ast) {
 
         valuesExpr, valuesValid := realise_list(c, &types).?
         
-        if !valuesValid do return nil
-
+        
         left = new_ast(assign, BinaryExpr{left, valuesExpr})
+        if !valuesValid do return new_error(assign, left, "Expected a value or a list of values for assignment")
     }
 
     return left
@@ -612,7 +612,7 @@ op_prec :: proc(kind : TokenKind) -> int {
         case .Colon:
             return -1
         case .Lesser,   .Greater,
-             .LesserEq, .GreaterEq, .Equal:
+             .LesserEq, .GreaterEq, .Equal, .NotEq:
             return 3
         case .LogicalOr:
             return 4
