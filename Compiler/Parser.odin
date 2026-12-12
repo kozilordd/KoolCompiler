@@ -296,7 +296,8 @@ parse_assign_list_expr :: proc(tokens : ^[]Token) -> Maybe(^Ast) {
         left = new_ast(assign, BinaryExpr{left, valuesExpr})
         if !valuesValid do return new_error(assign, left, "Expected a value or a list of values for assignment")
     } else if assign, isConstAssign := try_consume(tokens, .Colon).?;isConstAssign {
-        types := SmartArray_make(ListExpr)
+        values := SmartArray_make(ListExpr)
+        needsType = false
         c : Token
 
         for {
@@ -305,7 +306,7 @@ parse_assign_list_expr :: proc(tokens : ^[]Token) -> Maybe(^Ast) {
             next, ok := parse_binary_expr(tokens, 0).?
             if !ok do break
         
-            SmartArray_append(&types, next)
+            SmartArray_append(&values, next)
 
             skip_whitespace(tokens)
             comma, isComma := try_consume(tokens, .Comma).?
@@ -314,7 +315,7 @@ parse_assign_list_expr :: proc(tokens : ^[]Token) -> Maybe(^Ast) {
             c = comma
         }
 
-        valuesExpr, valuesValid := realise_list(c, &types).?
+        valuesExpr, valuesValid := realise_list(c, &values).?
         
         left = new_ast(assign, BinaryExpr{left, valuesExpr})
         if !valuesValid do return new_error(assign, left, "Expected a value or a list of values for assignment")
