@@ -3,7 +3,6 @@ package ReplHarness
 import "core:fmt"
 import str "core:strings"
 import "core:os"
-import win "core:sys/windows"
 import kool "./Compiler"
 import dn "core:dynlib"
 import "core:time"
@@ -54,7 +53,7 @@ update_compiler :: proc(compilerLib : ^dn.Library, lastCompilerUpdate : ^time.Ti
     
     fmt.println("\\\\Reloading the compiler...")
 
-    dn.unload_library(compilerLib^)
+    if compilerLib != nil do dn.unload_library(compilerLib^)
 
     dir, err := os.get_working_directory(context.temp_allocator)
 

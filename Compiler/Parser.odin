@@ -145,7 +145,7 @@ realise_list :: proc(token : Token, list : ^ListExpr) -> Maybe(^Ast) {
     return listExpr
 }
 
-parse_list_expr :: proc(tokens : ^[]Token, expected : TokenKind = nil) -> Maybe(^Ast) {
+parse_list_expr :: proc(tokens : ^[]Token) -> Maybe(^Ast) {
     skip_whitespace_or_newline(tokens)
 
     listPrec :: 0
@@ -282,6 +282,7 @@ parse_assign_list_expr :: proc(tokens : ^[]Token) -> Maybe(^Ast) {
         }
 
         valuesExpr, valuesValid := realise_list(c, &types).?
+        
         if !valuesValid do return nil
 
         left = new_ast(assign, BinaryExpr{left, valuesExpr})
@@ -291,8 +292,21 @@ parse_assign_list_expr :: proc(tokens : ^[]Token) -> Maybe(^Ast) {
     
     //return realise_list({Kind = .Continue}, &list)
 }
+is_assignment :: proc(token : Token) -> bool {
+    return false
+}
+parse_single_assign_expr :: proc(tokens : ^[]Token) -> Maybe(^Ast) {
+    skip_whitespace_or_newline(tokens)
 
-parse_assignment_expr :: proc(tokens : ^[]Token)
+    left, leftOk := parse_binary_expr(tokens, 0).?
+    if !leftOk do return nil
+
+    skip_whitespace_or_newline(tokens)
+    try_consume(tokens, .Assign)
+
+    return nil
+}
+
 stmt_end :: proc(tokens : ^[]Token) -> (inserted : bool) {
     skip_whitespace(tokens)
     t, _ := peek_one(tokens)
@@ -314,12 +328,11 @@ parse_stmt :: proc(tokens : ^[]Token) -> Maybe(^Ast) {
 parse_decl_list :: proc(tokens : ^[]Token) -> Maybe(^Ast) {
     return nil
 }
-parse_binary_expr :: proc(tokens : ^[]Token, prec : int, expected : TokenKind = nil) -> Maybe(^Ast) {
+parse_binary_expr :: proc(tokens : ^[]Token, prec : int) -> Maybe(^Ast) {
     skip_whitespace_or_newline(tokens)
      
-    left, leftOk := parse_atom(tokens, expected).?
+    left, leftOk := parse_atom(tokens).?
     if !leftOk do return nil
-
     for {
             node := parse_incr_prec(tokens, left, prec)
 
@@ -362,24 +375,30 @@ new_ast :: proc(token : Token, with : $T) -> (^Ast) where intrinsics.type_is_var
     a.Variant = with
     return a
 }
+
 @(require_results)
-parse_atom :: proc(tokens : ^[]Token, expected : TokenKind = nil) -> Maybe(^Ast) {
+parse_atom :: proc(tokens : ^[]Token) -> Maybe(^Ast) {
     token : Token
     {
-        t, ok := take_one(tokens) 
+        t, ok := peek_one(tokens) 
         if !ok do return nil
         token = t
     }
     #partial switch token.Kind {
         case: {
-            if token.Kind == expected do return nil
-            return new_error(token, nil, fmt.aprintf("Unexpected token: '%v'", token.Literal))
+            //if token.Kind == expected do return nil
+            //return nil
+            //return new_error(token, nil, fmt.aprintf("Unexpected token: '%v'", token.Literal))
         }
+
+
         case .NumberLiteral: {
-                return new_ast(token, NumberExpr{})
-             }
+            skip_one(tokens)
+            return new_ast(token, NumberExpr{})
+        }
         case .Identifier:
         {
+            skip_one(tokens)
             node := new_ast(token, IdentifierExpr{})
            
             next, ok := try_consume(tokens, .LeftParen).?
@@ -396,8 +415,9 @@ parse_atom :: proc(tokens : ^[]Token, expected : TokenKind = nil) -> Maybe(^Ast)
         }
         
         case .LeftParen: {
+            skip_one(tokens)
             skip_whitespace_or_newline(tokens)
-            n := parse_binary_expr(tokens, 0, .RightParen)
+            n := parse_binary_expr(tokens, 0)
             if n == nil do return new_error(token, n, "Expected an operand")
 
             skip_whitespace_or_newline(tokens)
@@ -409,8 +429,9 @@ parse_atom :: proc(tokens : ^[]Token, expected : TokenKind = nil) -> Maybe(^Ast)
         }
         case .Sub,
              .Not: {
+            skip_one(tokens)  
             skip_whitespace_or_newline(tokens)
-            n := parse_binary_expr(tokens, 99999, .RightParen)
+            n := parse_binary_expr(tokens, 99999)
 
             unary := new_ast(token, UnaryExpr{n})
             if n == nil do return new_error(token, unary, "Expected a right-side operand for a unary operator")
@@ -419,6 +440,8 @@ parse_atom :: proc(tokens : ^[]Token, expected : TokenKind = nil) -> Maybe(^Ast)
         }
 
     }
+
+    return nil
 }
 
 
