@@ -232,7 +232,11 @@ parse_assign_list_expr :: proc(tokens : ^[]Token) -> Maybe(^Ast) {
     }
 
     skip_whitespace_or_newline(tokens)
-    if colon, isColon := try_consume(tokens, .Colon).?;isColon {
+    isTyped := false
+
+    colon, isColon := try_consume(tokens, .Colon).?
+    
+    if isColon {
         skip_whitespace_or_newline(tokens)
 
         assign, _ :=  peek_one(tokens)
@@ -255,12 +259,15 @@ parse_assign_list_expr :: proc(tokens : ^[]Token) -> Maybe(^Ast) {
                 c = comma
             }
 
-            typesExpr := realise_list(c, &types)
+            typesExpr, exists := realise_list(c, &types).?
             //if !typesValid do return nil
+            isTyped = exists
+
 
             left = new_ast(colon, DeclExpr{left, typesExpr})
         }
     }
+    
 
     skip_whitespace_or_newline(tokens)
     if assign, isAssign := try_consume(tokens, .Assign).?;isAssign {
@@ -283,11 +290,35 @@ parse_assign_list_expr :: proc(tokens : ^[]Token) -> Maybe(^Ast) {
 
         valuesExpr, valuesValid := realise_list(c, &types).?
         
+        left = new_ast(assign, BinaryExpr{left, valuesExpr})
+        if !valuesValid do return new_error(assign, left, "Expected a value or a list of values for assignment")
+        isTyped = true
+    } else if assign, isConstAssign := try_consume(tokens, .Colon).?;isConstAssign {
+        types := SmartArray_make(ListExpr)
+        c : Token
+
+        for {
+            skip_whitespace_or_newline(tokens)
+
+            next, ok := parse_binary_expr(tokens, 0).?
+            if !ok do break
+            SmartArray_append(&types, next)
+
+            skip_whitespace(tokens)
+            comma, isComma := try_consume(tokens, .Comma).?
+            if !isComma do break
+
+            c = comma
+        }
+
+        valuesExpr, valuesValid := realise_list(c, &types).?
         
         left = new_ast(assign, BinaryExpr{left, valuesExpr})
         if !valuesValid do return new_error(assign, left, "Expected a value or a list of values for assignment")
+        isTyped = true
     }
 
+    if !isTyped do return new_error(colon, left, "Missing a type/type list in the declaration ")
     return left
     
     //return realise_list({Kind = .Continue}, &list)
