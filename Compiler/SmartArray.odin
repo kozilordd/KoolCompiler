@@ -8,14 +8,14 @@ import "core:io"
 //Allocator :: runtime.Allocator
 //Allocator_Error :: runtime.Allocator_Error
 
-SmartArray :: struct(T : typeid, Inline : int) {  
+SmartArray :: struct(T : typeid, Inline : int) where size_of([dynamic;Inline]T) >= size_of([dynamic]T) {  
+   
     Allocator : runtime.Allocator, 
     _variants : union {
         [dynamic; Inline]T,
         [dynamic]T,
-    }
+    }  
 }
-
 
 SmartArray_make :: proc {
     SmartArray_make_base,
@@ -40,6 +40,13 @@ SmartArray_make_cap :: proc($T : typeid/SmartArray($E, $N), cap : int, allocator
     }
 }
 
+SmartArray_delete :: proc(arr : ^SmartArray($E, $N)) -> Allocator_Error {
+    switch v in arr._variants {
+        case:              return nil
+        case [dynamic]E:   return delete(v)
+        case [dynamic;N]E: return nil
+    }    
+}
 SmartArray_cap :: proc(arr : SmartArray($E, $N)) -> int {
     switch v in arr._variants {
         case:               return 0

@@ -5,7 +5,7 @@ sum := a, b, c => sum_of_3()
 a, b, c := n => f()
 
 
-Map :: struct(TKey, TVal : type)
+Map :: struct<TKey, TVal : type> {...}
 
 map := Map<TKey, TVal>{}
 arr := Array<i32>{}
@@ -19,7 +19,7 @@ append_i32 :: append$i32
 
 
 append :: fn(l : List, val : List$.T)
-exists :: fn(m : Map, val : m$.TVal) -> bool
+exists :: fn(m : Map, val : m.$TVal) -> Option<^m.$TVal>
 dynamic_append : fn(List(i32), i32) = append$(i32)
 
 
@@ -31,7 +31,7 @@ operator []  :: fn(map : Map, k : map$.TKey) -> map$.TVal
 
 operator []= :: fn(map : Map, v : map$.TVal, k : map$.TKey)
 
-zero_init :: fn$(T : type) -> ret : T {
+zero_init :: fn<T : type> -> ret : T {
     memset(&ret, ret$.SizeOf, 0)
     return
 }

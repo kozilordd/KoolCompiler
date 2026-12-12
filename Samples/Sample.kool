@@ -242,3 +242,185 @@ lex_symbol :: fn(ctx : ^LexingContext) -> Maybe<Token> {
     return token
 }
 
+name := get_name_option().? or_else "Josh"
+
+
+
+//Odin
+line, err := read_line(stream)
+switch err {
+    case: {}
+    case .IsWriteOnly:    return "Stream is write-only"
+    case .IsClosed:       return "Stream is closed"
+    case .AllocatorError: return "Failed to allocate output during reading"
+}
+
+//Kool
+line := read_line(stream).? or_error err {
+    return .Error(match err {
+        .IsWriteOnly    => "Stream is write-only"
+        .IsClosed       => "Stream is closed"
+        .AllocatorError => "Failed to allocate output during reading"
+    }) 
+}
+
+//Odin
+parse_binary_expr :: proc(tokens : ^[]Token, prec : int, expected : TokenKind = nil) -> Maybe(^Ast) {
+    skip_whitespace_or_newline(tokens)
+
+    left, leftOk := parse_atom(tokens, expected).?
+    if !leftOk do return nil
+
+    for {
+        node := parse_incr_prec(tokens, left, prec)
+
+        if node == left do break
+        left = node
+    }
+
+    return left
+}
+
+//Kool
+parse_binary_expr :: fn(tokens, ^[]Token, prec : int, expected : TokenKind = nil) -> Option<^Ast> {
+    skip_whitespace_or_newline(tokens)
+    
+    left := parse_atom(tokens, expected).? or_return nil
+
+    for {
+        node := parse_incr_prec(tokens, left, prec)
+
+        if node == left then break
+        left = node
+    }
+
+    return left
+}
+
+//Odin
+op_prec :: proc(token : Token) -> int {
+    #partial switch token.Kind {
+        case: 
+            return -1
+        case .Assign,
+             .AddEq, .SubEq,
+             .MulEq, .DivEq, .ModEq,
+             .ShiftLeftEq, .ShiftRightEq, .ShiftRightArEq,
+             .RotateLeftEq, .RotateRightEq:     
+            return 1
+        case .Comma:
+            return -1
+        case .Colon:
+            return 3
+        case .LogicalOr:
+            return 4
+        case .LogicalAnd:
+            return 5
+        case .And, .Or:
+            return 6
+        case .Add, .Sub:
+            return 7
+        case .Mul, .Div, .Mod:
+            return 8
+        case .ShiftLeft, .ShiftRight, .ShiftRightAr,
+             .RotateLeft, .RotateRight:
+            return 9
+        case .Pipe:
+            return 10
+    }
+}
+
+//Kool
+op_prec :: fn(token : Token) -> int {
+    return #partial match token.Kind {
+        _ => -1
+        .Assign or
+        .AddEq or .SubEq or
+        .MulEq, or DivEq, or ModEq or
+        .ShiftLeftEq or .ShiftRightEq or .ShiftRightArEq or
+        .RotateLeftEq or .RotateRightEq =>  1
+        .Comma       => -1
+        .Colon       =>  3
+        .LogicalOr   =>  4
+        .LogicalAnd  =>  5
+        .And or .Or  =>  6
+        .Add or .Sub =>  7
+        .Mul or .Div or .Mod =>  8
+        .ShiftLeft or .ShiftRight or .ShiftRightAr or
+        .RotateLeft or .RotateRight =>  9
+        .Pipe                       =>  10
+             
+    }
+}
+
+
+
+
+
+
+//Captures
+
+
+TakeNothingRetNothing :: fn                    //Type def
+
+TakeNothingRetInt     :: fn -> int             //Type def
+
+return_one            :: fn -> int <| 1        //Function Def
+
+print_fuck            :: fn <| print("FUCK")   //Function def
+
+add_ints              :: fn(x, y : int) -> int <| x + y
+
+
+n := {
+    val := do_complex_stuff()
+    if is_correct(val) then <| val
+    else {
+        refined := refine_value(val)
+        refined => clamp(min, max)
+        <| refined
+    }
+}
+
+
+
+
+
+
+
+
+
+
+
+
+
+n : int = {
+    let complex = some_func();
+    if !is_valid(complex) {panic()};
+    complex
+};
+
+
+n : int = {
+    complex := some_func()
+    if !is_valid(complex) then return nil
+    <| complex
+}
+
+
+Map :: struct<Key, Value : type> {
+
+}
+
+Set :: Map<Value = nil>
+
+size_of(n)
+
+n.$SizeOf
+
+m := Map<string, int>{}
+
+
+insert :: proc(m : ^Map($Key, $Value), value : Value)
+
+insert :: fn(m : ^Map, value : m.$Value)

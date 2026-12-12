@@ -77,11 +77,13 @@ repl : ReplSignature : proc(switches : ^ReplSwitches) -> ReplSignal
         str.intern_init(&lexCtx.Intern)
     }
 
+    
     if str.has_prefix(text, "#GIGACHAD") 
     {
         fmt.println(GIGACHAD)
         return .None
     }
+        
     //NOTE: Put the REPL functions handling in a function? 
     if str.has_prefix(text, "#STOP") 
     {
@@ -152,7 +154,7 @@ repl : ReplSignature : proc(switches : ^ReplSwitches) -> ReplSignal
         return .None
     }
     
- 
+    
     //fmt.println(switches)
     lex_begin(&lexCtx)
     tokens := make([dynamic]Token)
@@ -162,13 +164,15 @@ repl : ReplSignature : proc(switches : ^ReplSwitches) -> ReplSignal
         if "print_lexing" in switches do fmt.printfln("%v", t)
         append(&tokens, t)
     }
+
+
     if "print_parsing" in switches do fmt.println("[Parsing]")
 
     tokenIter := tokens[:]
     
     //skip_whitespace_or_newline(&tokenIter)
     //fmt.printfln("%#v", tokenIter)
-    for node in parse_expr_iter(&tokenIter) {
+    for node in parse_iter(&tokenIter) {
         if "print_parsing" in switches do print_node(node^)
         //fmt.printfln("%#v", node^)
     }

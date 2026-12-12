@@ -27,11 +27,11 @@ TokenKind :: enum(i16)
     Newline,       //\n, used for semicolon insertion
 
     StringLiteral,
-    IntegerLiteral,
-    DecimalLiteral,
+    NumberLiteral,
 
     //Keywords
     If,
+    Then,
     Else,
     For,
     In,
@@ -55,34 +55,34 @@ TokenKind :: enum(i16)
     Destructure,
 
     Add,
-    AddEq,
+    AddAs,
     Sub,
-    SubEq,
+    SubAs,
     Mul,
-    MulEq,
+    MulAs,
     Div,
-    DivEq,
+    DivAs,
     Mod,
-    ModEq,
+    ModAs,
 
     ShiftLeft,
-    ShiftLeftEq,
+    ShiftLeftAs,
     RotateLeft,
-    RotateLeftEq,
+    RotateLeftAs,
 
     ShiftRight,
-    ShiftRightEq,
+    ShiftRightAs,
     ShiftRightAr,
-    ShiftRightArEq,
+    ShiftRightArAs,
     RotateRight,
-    RotateRightEq,
+    RotateRightAs,
 
 
     And,
-    AndEq,
+    AndAs,
     LogicalAnd,
     Or,
-    OrEq,
+    OrAs,
     LogicalOr,
 
     Ptr,
@@ -99,6 +99,9 @@ TokenKind :: enum(i16)
     Pipe,
     Yank,
 
+    Bass,
+    Clef,
+    Treble,
 
     Freeze,
 }
@@ -127,6 +130,7 @@ match_keyword :: proc(t : ^Token) {
     using t
     switch Literal {
         case "if":       Kind = .If
+        case "then":     Kind = .Else
         case "else":     Kind = .Else
         case "for":      Kind = .For
         case "in":       Kind = .In
@@ -201,6 +205,10 @@ lex_symbol :: proc(ctx : ^LexingContext) -> Maybe(Token) {
 
         case '¶': token.Kind = .LeftBrace;       token.Literal = "¶"; ctx_next(ctx)
         case '⁋': token.Kind = .RightBrace;      token.Literal = "⁋"; ctx_next(ctx)
+        case '𝄞': token.Kind = .Treble;          token.Literal = "𝄞"; ctx_next(ctx)
+        case '𝄡': token.Kind = .Clef;            token.Literal = "𝄡"; ctx_next(ctx)
+        case '𝄢': token.Kind = .Bass;            token.Literal = "𝄢"; ctx_next(ctx)
+
         
         //Complex cases
         case '!': 
@@ -226,12 +234,12 @@ lex_symbol :: proc(ctx : ^LexingContext) -> Maybe(Token) {
                     ctx_next(ctx)
                     switch ctx.Current {
                         case:     token.Kind = .ShiftLeft;   token.Literal = "<<"  
-                        case '=': token.Kind = .ShiftLeftEq; token.Literal = "<<="; ctx_next(ctx)
+                        case '=': token.Kind = .ShiftLeftAs; token.Literal = "<<="; ctx_next(ctx)
                         case '%':
                             ctx_next(ctx)
                             switch ctx.Current {
                                 case:     token.Kind = .RotateLeft;   token.Literal = "<<%"
-                                case '=': token.Kind = .RotateLeftEq; token.Literal = "<<%="; ctx_next(ctx)
+                                case '=': token.Kind = .RotateLeftAs; token.Literal = "<<%="; ctx_next(ctx)
                             }                   
                     }
             }   
@@ -244,18 +252,18 @@ lex_symbol :: proc(ctx : ^LexingContext) -> Maybe(Token) {
                     ctx_next(ctx)
                     switch ctx.Current {
                         case:     token.Kind = .ShiftRight;   token.Literal = ">>"  
-                        case '=': token.Kind = .ShiftRightEq; token.Literal = ">>="; ctx_next(ctx)
+                        case '=': token.Kind = .ShiftRightAs; token.Literal = ">>="; ctx_next(ctx)
                         case '>':
                             ctx_next(ctx)
                             switch ctx.Current {
                                 case:     token.Kind = .ShiftRightAr;   token.Literal = ">>>"
-                                case '=': token.Kind = .ShiftRightArEq; token.Literal = ">>>="; ctx_next(ctx)
+                                case '=': token.Kind = .ShiftRightArAs; token.Literal = ">>>="; ctx_next(ctx)
                             }                  
                         case '%':
                             ctx_next(ctx)
                             switch ctx.Current {
                                 case:     token.Kind = .RotateRight;   token.Literal = ">>%"
-                                case '=': token.Kind = .RotateRightEq; token.Literal = ">>%="; ctx_next(ctx)
+                                case '=': token.Kind = .RotateRightAs; token.Literal = ">>%="; ctx_next(ctx)
                             }  
                     }
             }         
@@ -263,48 +271,48 @@ lex_symbol :: proc(ctx : ^LexingContext) -> Maybe(Token) {
             ctx_next(ctx)
             switch ctx.Current {
                 case:     token.Kind = .Add;   token.Literal = "+"
-                case '=': token.Kind = .AddEq; token.Literal = "+="; ctx_next(ctx)
+                case '=': token.Kind = .AddAs; token.Literal = "+="; ctx_next(ctx)
             }       
         case '-': 
             ctx_next(ctx)
             switch ctx.Current {
                 case:     token.Kind = .Sub;   token.Literal = "-"
-                case '=': token.Kind = .SubEq; token.Literal = "-="; ctx_next(ctx)
+                case '=': token.Kind = .SubAs; token.Literal = "-="; ctx_next(ctx)
                 case '>': token.Kind = .Arrow; token.Literal = "->"; ctx_next(ctx)
             }      
         case '*': 
             ctx_next(ctx)
             switch ctx.Current {
                 case:     token.Kind = .Mul;   token.Literal = "*"
-                case '=': token.Kind = .MulEq; token.Literal = "*="; ctx_next(ctx)
+                case '=': token.Kind = .MulAs; token.Literal = "*="; ctx_next(ctx)
                 case '*': token.Kind = .Destructure; token.Literal = "**"; ctx_next(ctx)
             }      
         case '/': 
             ctx_next(ctx)
             switch ctx.Current {
                 case:     token.Kind = .Div;   token.Literal = "/"
-                case '=': token.Kind = .DivEq; token.Literal = "/="; ctx_next(ctx)
+                case '=': token.Kind = .DivAs; token.Literal = "/="; ctx_next(ctx)
                 case '\\': token.Kind = .Freeze; token.Literal = "/\\"; ctx_next(ctx)
             }      
         case '%': 
             ctx_next(ctx)
             switch ctx.Current {
                 case:     token.Kind = .Mod;   token.Literal = "%"
-                case '=': token.Kind = .ModEq; token.Literal = "%="; ctx_next(ctx)
+                case '=': token.Kind = .ModAs; token.Literal = "%="; ctx_next(ctx)
             }      
         //bitwise ops
         case '|': 
             ctx_next(ctx)
             switch ctx.Current {
                 case:     token.Kind = .Or;        token.Literal = "|"
-                case '=': token.Kind = .OrEq;      token.Literal = "|="; ctx_next(ctx)
+                case '=': token.Kind = .OrAs;      token.Literal = "|="; ctx_next(ctx)
                 case '|': token.Kind = .LogicalOr; token.Literal = "||"; ctx_next(ctx)
             }
         case '&': 
             ctx_next(ctx)
             switch ctx.Current {
                 case:     token.Kind = .And;        token.Literal = "&"
-                case '=': token.Kind = .AndEq;      token.Literal = "&="; ctx_next(ctx)
+                case '=': token.Kind = .AndAs;      token.Literal = "&="; ctx_next(ctx)
                 case '&': token.Kind = .LogicalAnd; token.Literal = "&&"; ctx_next(ctx)
             }
         case: {
@@ -326,13 +334,15 @@ is_legal_literal_rune :: proc(r : rune) -> bool {
              '(', ')', '{', '}', '[', ']',
              ',', '.', '`', '?',
              ':', ';',
-             '\\', '¶','⁋': 
+             '\\', '¶','⁋', 
+             '𝄞', '𝄢', '𝄡': 
               return false
         case: return true
             
     }
 }
 is_digit :: proc(r : rune) -> bool {
+    _ = "abcd"
     switch r {
         case:           return false
         case '0'..='9': return true
@@ -349,7 +359,8 @@ lex_iterate :: proc(ctx : ^LexingContext) -> (Token, bool) {
     return lex(ctx).(Token)
 }
 
-lex_number :: proc(ctx : ^LexingContext, token : ^Token) {
+lex_number :: proc(ctx : ^LexingContext, token : ^Token, isDecimal : bool) {
+    isDecimal := isDecimal
     for {
         _, err := str.write_rune(&ctx.CurrentString, ctx.Current)
         if err != nil do panic("FUCKKK")
@@ -357,8 +368,8 @@ lex_number :: proc(ctx : ^LexingContext, token : ^Token) {
         if !ctx_next(ctx) do break
         if is_whitespace_or_newline(ctx.Current) do break
         if ctx.Current == '.' {
-            if token.Kind == .DecimalLiteral do break
-            else do token.Kind = .DecimalLiteral
+            if isDecimal do break
+            else do isDecimal = true
         }
         else if !is_digit(ctx.Current) && ctx.Current != '_' do break
     }
@@ -392,6 +403,23 @@ lex :: proc(ctx : ^LexingContext) -> Maybe(Token) {
             Position = ctx.Position,
             Kind     = .Newline,
             Literal = "\n",
+        }
+    }
+    if ctx.Current == '\r' {
+        ctx_next(ctx)
+        if ctx.Current == '\n' {
+             ctx_next(ctx)
+
+            return Token {
+                Position = ctx.Position,
+                Kind     = .Newline,
+                Literal = "\r\n",
+            }
+        }
+        return Token {
+            Position = ctx.Position,
+            Kind     = .Newline,
+            Literal = "\r",
         }
     }
     if is_whitespace(ctx.Current) {
@@ -431,9 +459,9 @@ lex :: proc(ctx : ^LexingContext) -> Maybe(Token) {
     }
 
     if is_digit(ctx.Current) {
-        token.Kind = .IntegerLiteral
+        token.Kind = .NumberLiteral
         
-        lex_number(ctx, &token)
+        lex_number(ctx, &token, false)
         return token
     }
 
@@ -444,12 +472,12 @@ lex :: proc(ctx : ^LexingContext) -> Maybe(Token) {
         }
 
         if is_digit(ctx.Current) {
-            token.Kind = .DecimalLiteral
+            token.Kind = .NumberLiteral
             _, err := str.write_rune(&ctx.CurrentString, '.')
             if err != nil {
                 token.Error = "Some error occured"
             }
-            lex_number(ctx, &token)
+            lex_number(ctx, &token, true)
             return token
         }
         if is_legal_literal_rune(ctx.Current) {
@@ -463,6 +491,7 @@ lex :: proc(ctx : ^LexingContext) -> Maybe(Token) {
             return token
         }
     }
+
     if is_legal_literal_rune(ctx.Current) || ctx.Current == '#' {
         token.Kind = .Identifier
 
