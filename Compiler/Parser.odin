@@ -123,10 +123,7 @@ parse :: proc(tokens : ^[]Token) -> Maybe(^Ast) {
     //return parse_binary_expr(tokens, 0)
     expr := parse_assign_list_expr(tokens)
     if expr != nil do return expr
-    
-    errToken, ok := take_one(tokens)
-    if !ok do return nil
-    return new_error(errToken, nil, fmt.aprintf("Unexpected token: '%v'", errToken.Literal))
+    return nil
 }
 
 no_rhs_err :: proc(erronous : ^Ast) -> ^Ast {
@@ -371,7 +368,11 @@ parse_binary_expr :: proc(tokens : ^[]Token, prec : int) -> Maybe(^Ast) {
     skip_whitespace_or_newline(tokens)
      
     left, leftOk := parse_call(tokens).?
-    if !leftOk do return nil
+    if !leftOk {
+        errToken, ok := take_one(tokens)
+        if !ok do return nil
+        return new_error(errToken, nil, fmt.aprintf("Unexpected token: '%v'", errToken.Literal))
+    }
     for {
         node := parse_incr_prec(tokens, left, prec)
 
@@ -447,9 +448,7 @@ parse_atom :: proc(tokens : ^[]Token) -> Maybe(^Ast) {
     }
     #partial switch token.Kind {
         case: {
-            //if token.Kind == expected do return nil
-            //return nil
-            //return new_error(token, nil, fmt.aprintf("Unexpected token: '%v'", token.Literal))
+
         }
 
 
@@ -634,12 +633,13 @@ print_node_indent :: proc(n : Ast, indent : ^int, printIndent : bool = true) {
             
             indent^ += 1
             print_indents(indent^)
-            print_node(variant.Callee^, indent)
-            print_indents(indent^)
-
             fmt.print("\e[0;33m")
             fmt.print("Params not implemented")
             fmt.println("\e[0m")
+
+            print_indents(indent^)
+            print_node(variant.Callee^, indent)
+
             indent^ -= 1
         }
     }
