@@ -121,7 +121,12 @@ parse_iter :: proc(tokens : ^[]Token) -> (^Ast, bool) {
 parse :: proc(tokens : ^[]Token) -> Maybe(^Ast) {
     skip_whitespace_or_newline(tokens)
     //return parse_binary_expr(tokens, 0)
-    return parse_assign_list_expr(tokens)
+    expr := parse_assign_list_expr(tokens)
+    if expr != nil do return expr
+    
+    errToken, ok := take_one(tokens)
+    if !ok do return nil
+    return new_error(errToken, nil, fmt.aprintf("Unexpected token: '%v'", errToken.Literal))
 }
 
 no_rhs_err :: proc(erronous : ^Ast) -> ^Ast {
@@ -365,13 +370,13 @@ parse_decl_list :: proc(tokens : ^[]Token) -> Maybe(^Ast) {
 parse_binary_expr :: proc(tokens : ^[]Token, prec : int) -> Maybe(^Ast) {
     skip_whitespace_or_newline(tokens)
      
-    left, leftOk := parse_atom(tokens).?
+    left, leftOk := parse_call(tokens).?
     if !leftOk do return nil
     for {
-            node := parse_incr_prec(tokens, left, prec)
+        node := parse_incr_prec(tokens, left, prec)
 
-            if node == left do break
-            left = node
+        if node == left do break
+        left = node
     } 
 
     return left
@@ -410,6 +415,28 @@ new_ast :: proc(token : Token, with : $T) -> (^Ast) where intrinsics.type_is_var
     return a
 }
 
+parse_call :: proc(tokens : ^[]Token) -> Maybe(^Ast) {
+    
+    expr, exprOk := parse_atom(tokens).?
+    if !exprOk do return nil
+
+    
+    for {
+        skip_whitespace(tokens)
+        paren, ok := try_consume(tokens, .LeftParen).?
+
+        if !ok do break
+        //DO ARGUMENTS!!!!
+        expr = new_ast(paren, CallExpr{expr, {}})
+
+        if _, closed := try_consume(tokens, .RightParen).?; !closed {
+            err, _ := peek_one(tokens)
+            expr = new_error(err, expr, "Expected a ')'")
+        }
+    }
+    return expr
+}
+
 @(require_results)
 parse_atom :: proc(tokens : ^[]Token) -> Maybe(^Ast) {
     token : Token
@@ -433,19 +460,7 @@ parse_atom :: proc(tokens : ^[]Token) -> Maybe(^Ast) {
         case .Identifier:
         {
             skip_one(tokens)
-            node := new_ast(token, IdentifierExpr{})
-           
-            next, ok := try_consume(tokens, .LeftParen).?
-            if !ok do return node
-            call := new_ast(next, CallExpr{node, {}})
-
-            skip_whitespace_or_newline(tokens)
-
-            token, ok2 := take_one(tokens)
-            if !ok2 do return new_error(token, call, "Unclosed function call")
-            if token.Kind != .RightParen do return new_error(token, call, "Params are currently unsupported")
-            
-            return call  
+            return new_ast(token, IdentifierExpr{})           
         }
         
         case .LeftParen: {
@@ -625,6 +640,7 @@ print_node_indent :: proc(n : Ast, indent : ^int, printIndent : bool = true) {
             fmt.print("\e[0;33m")
             fmt.print("Params not implemented")
             fmt.println("\e[0m")
+            indent^ -= 1
         }
     }
 }
