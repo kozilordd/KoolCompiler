@@ -28,6 +28,7 @@ Asts :: union {
     UnaryExpr,
     IdentifierExpr,
     NumberExpr,
+    ScopeExpr,
 }
 Ast :: struct {
     Token   : Token,
@@ -78,6 +79,12 @@ CallExpr :: struct {
     Callee : ^Ast,
     Params : ListExpr,
 }
+
+AstList :: distinct SmartArray(^Ast, 4)
+ScopeExpr :: struct {
+    Body : AstList,
+}
+
 IdentifierExpr :: struct {}
 NumberExpr :: struct {}
 
@@ -179,7 +186,12 @@ parse_list :: proc(tokens : ^[]Token) -> ListExpr{
 
     return list
 }
-
+parse_expr :: proc(tokens : ^[]Token) -> Maybe(^Ast) {
+    if brace, isBrace := try_consume(tokens, .LeftBrace).?; isBrace {
+        return finish_scope_expr(brace, tokens)
+    }
+    else do return parse_single_assign_expr(tokens)
+}
 parse_list_expr :: proc(tokens : ^[]Token) -> Maybe(^Ast) {
     skip_newline(tokens)
     list := SmartArray_make(ListExpr)
@@ -187,7 +199,7 @@ parse_list_expr :: proc(tokens : ^[]Token) -> Maybe(^Ast) {
     listToken : Token
     
     for {
-        next, nextOk := parse_single_assign_expr(tokens).?
+        next, nextOk := parse_expr(tokens).?
 
         if !nextOk do break
         SmartArray_append(&list, next)
@@ -297,7 +309,7 @@ parse_assign_list_stmt :: proc(tokens : ^[]Token) -> Maybe(^Ast) {
         for {
             skip_newline(tokens)
 
-            next, ok := parse_binary_expr(tokens, 0).?
+            next, ok := parse_expr(tokens).?
             if !ok do break
             SmartArray_append(&values, next)
 
@@ -378,6 +390,9 @@ parse_single_assign_expr :: proc(tokens : ^[]Token) -> Maybe(^Ast) {
 parse_stmt :: proc(tokens : ^[]Token) -> (expr : Maybe(^Ast)) {
     if yank, isYank := try_consume(tokens, .Yank).?; isYank {
         return finish_yank_stmt(yank, tokens)
+    }
+    else if brace, isBrace := try_consume(tokens, .LeftBrace).?; isBrace {
+        return finish_scope_expr(brace, tokens)
     }
     else {
         return parse_assign_list_stmt(tokens)
@@ -482,6 +497,21 @@ finish_yank_stmt :: proc(yank : Token, tokens : ^[]Token) -> ^Ast {
     return new_ast(yank, YankExpr{value})
 }
 
+finish_scope_expr :: proc(start : Token, tokens : ^[]Token) -> ^Ast {
+    body := SmartArray_make(AstList)
+    for {
+        t, ok := peek_one(tokens)
+        if !ok do break
+        if t.Kind == .RightBrace {
+            skip_one(tokens)
+            break
+        }
+
+        next, nextOk := parse_stmt(tokens).?
+        if nextOk do SmartArray_append(&body, next)
+    }
+    return new_ast(start, ScopeExpr{body})
+}
 @(require_results)
 parse_atom :: proc(tokens : ^[]Token) -> Maybe(^Ast) {
     token : Token

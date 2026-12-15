@@ -1,2 +1,7 @@
-<|
-12
+a, b := {
+    tmp := 12
+    <| tmp + 2
+}, {
+    tmp := func()
+    <| process(tmp)
+}

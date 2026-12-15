@@ -178,5 +178,25 @@ print_node_indent :: proc(n : Ast, indent : ^int, printIndent : bool = true) {
 
             indent^ -= 1
         }
+        case ScopeExpr: {
+            p_name(n)
+            fmt.print("{")
+            body := variant.Body
+            if SmartArray_len(body) <= 0 do fmt.println("}")
+            else {
+                fmt.println()
+                s := SmartArray_slice(&body)
+                indent^ += 1
+
+                for body in s {
+                    print_indents(indent^)
+                    print_node(body^, indent)
+                }
+
+                indent^ -= 1
+                print_indents(indent^)
+                fmt.println("}")
+            }
+        }
     }
 }
