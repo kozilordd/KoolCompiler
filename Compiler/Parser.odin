@@ -7,8 +7,9 @@ import "core:fmt"
 import "base:intrinsics"
 
 
-
+@(private="file")
 Allocator :: runtime.Allocator
+@(private="file")
 Allocator_Error :: runtime.Allocator_Error
 
 ParsingContext :: struct {
@@ -19,10 +20,12 @@ Asts :: union {
     ErrorExpr,
     Expr,
     DeclExpr,
-    CallExpr,
     ListExpr,
-    UnaryExpr,
+    CallExpr,
+    YankExpr,
+    AssignExpr,
     BinaryExpr,
+    UnaryExpr,
     IdentifierExpr,
     NumberExpr,
 }
@@ -33,6 +36,9 @@ Ast :: struct {
 Expr :: struct {
 
 }
+YankExpr :: struct {
+    Value : Maybe(^Ast),
+}
 UnaryExpr :: struct {
     Operand : Maybe(^Ast),
 }
@@ -40,6 +46,8 @@ BinaryExpr :: struct {
     Left : ^Ast,
     Right : Maybe(^Ast),
 }
+AssignExpr :: distinct BinaryExpr
+
 DeclContext :: enum {
     Invalid = 0,
     NameFirst,
@@ -98,20 +106,25 @@ try_consume :: proc(slice : ^[]Token, kind : TokenKind) -> Maybe(Token) {
     skip_one(slice)
     return v
 }
-
+/*
 skip_whitespace :: proc(tokens : ^[]Token) {
-   LOOP : for token in peek_one(tokens) {
+    return
+    /*
+    LOOP : for token in peek_one(tokens) {
         #partial switch token.Kind {
             case: break LOOP
             case .Whitespace: skip_one(tokens)
         }
     } 
+    */
 }
-skip_whitespace_or_newline :: proc(tokens : ^[]Token) {
+*/
+
+skip_newline :: proc(tokens : ^[]Token) {
     LOOP : for token in peek_one(tokens) {
         #partial switch token.Kind {
             case: break LOOP
-            case .Whitespace, .Newline: skip_one(tokens)
+            case /*.Whitespace,*/ .Newline: skip_one(tokens)
         }
     }
 }
@@ -119,9 +132,9 @@ parse_iter :: proc(tokens : ^[]Token) -> (^Ast, bool) {
     return parse(tokens).(^Ast)
 }
 parse :: proc(tokens : ^[]Token) -> Maybe(^Ast) {
-    skip_whitespace_or_newline(tokens)
+    skip_newline(tokens)
     //return parse_binary_expr(tokens, 0)
-    expr := parse_assign_list_expr(tokens)
+    expr := parse_stmt(tokens)
     if expr != nil do return expr
     return nil
 }
@@ -147,44 +160,48 @@ realise_list :: proc(token : Token, list : ^ListExpr) -> Maybe(^Ast) {
     return listExpr
 }
 
-parse_list_expr :: proc(tokens : ^[]Token) -> Maybe(^Ast) {
-    skip_whitespace_or_newline(tokens)
-
-    listPrec :: 0
-
-    first, firstOk := parse_binary_expr(tokens, listPrec).?
-    if !firstOk do return nil
-
+parse_list :: proc(tokens : ^[]Token) -> ListExpr{
+    skip_newline(tokens)
     list := SmartArray_make(ListExpr)
-    SmartArray_append(&list, first)
 
     listToken : Token
     
     for {
-        skip_whitespace_or_newline(tokens)
-        op, _ := peek_one(tokens)
+        next, nextOk := parse_single_assign_expr(tokens).?
 
-        newPrec := op_prec(op.Kind)
-        if newPrec < listPrec {
-            
-            l, ok := realise_list(listToken, &list).?
-            if !ok do panic("FUCKK")
+        if !nextOk do break
+        SmartArray_append(&list, next)
+        skip_newline(tokens)
 
-            return parse_incr_prec(tokens, l, newPrec)
-        }
-        else {
-            listToken = op
-            skip_one(tokens)
-            next, ok := parse_binary_expr(tokens, listPrec).(^Ast)
-            if ok do SmartArray_append(&list, next)
-        }
+        comma, isComma := try_consume(tokens, .Comma).?
+        if !isComma do break
+    }
+
+    return list
+}
+
+parse_list_expr :: proc(tokens : ^[]Token) -> Maybe(^Ast) {
+    skip_newline(tokens)
+    list := SmartArray_make(ListExpr)
+
+    listToken : Token
+    
+    for {
+        next, nextOk := parse_single_assign_expr(tokens).?
+
+        if !nextOk do break
+        SmartArray_append(&list, next)
+        skip_newline(tokens)
+
+        comma, isComma := try_consume(tokens, .Comma).?
+        if !isComma do break
     }
 
     return realise_list(listToken, &list)
 }
 
 parse_incr_prec :: proc(tokens : ^[]Token, left : ^Ast, prec : int) -> ^Ast {
-    skip_whitespace_or_newline(tokens)
+    skip_newline(tokens)
     if op, opOk := peek_one(tokens); opOk {
         
         nextPrec := op_prec(op.Kind)
@@ -205,8 +222,8 @@ parse_incr_prec :: proc(tokens : ^[]Token, left : ^Ast, prec : int) -> ^Ast {
     return left
 }
 
-parse_assign_list_expr :: proc(tokens : ^[]Token) -> Maybe(^Ast) {
-    skip_whitespace_or_newline(tokens)
+parse_assign_list_stmt :: proc(tokens : ^[]Token) -> Maybe(^Ast) {
+    skip_newline(tokens)
 
     needsType := false
 
@@ -216,13 +233,12 @@ parse_assign_list_expr :: proc(tokens : ^[]Token) -> Maybe(^Ast) {
         c : Token
 
         for {
-            skip_whitespace_or_newline(tokens)
+            skip_newline(tokens)
 
             next, ok := parse_binary_expr(tokens, 0).?
             if !ok do break
             SmartArray_append(&names, next)
 
-            skip_whitespace(tokens)
             comma, isComma := try_consume(tokens, .Comma).?
             if !isComma do break
 
@@ -235,14 +251,14 @@ parse_assign_list_expr :: proc(tokens : ^[]Token) -> Maybe(^Ast) {
         left = namesExpr
     }
 
-    skip_whitespace_or_newline(tokens)
+    skip_newline(tokens)
     
 
     colon, isColon := try_consume(tokens, .Colon).?
     
     if isColon {
         needsType = true
-        skip_whitespace_or_newline(tokens)
+        skip_newline(tokens)
 
         assign, _ :=  peek_one(tokens)
         if assign.Kind == .Assign do left = new_ast(colon, DeclExpr{left, nil})
@@ -251,14 +267,13 @@ parse_assign_list_expr :: proc(tokens : ^[]Token) -> Maybe(^Ast) {
             c : Token
 
             for {
-                skip_whitespace_or_newline(tokens)
+                skip_newline(tokens)
 
                 next, ok := parse_binary_expr(tokens, 0).?
                 if !ok do break
                 needsType = false
                 SmartArray_append(&types, next)
 
-                skip_whitespace(tokens)
                 comma, isComma := try_consume(tokens, .Comma).?
                 if !isComma do break
 
@@ -273,20 +288,19 @@ parse_assign_list_expr :: proc(tokens : ^[]Token) -> Maybe(^Ast) {
     }
     
 
-    skip_whitespace_or_newline(tokens)
+    skip_newline(tokens)
     if assign, isAssign := try_consume(tokens, .Assign).?;isAssign {
         values := SmartArray_make(ListExpr)
         needsType = false
         c : Token
 
         for {
-            skip_whitespace_or_newline(tokens)
+            skip_newline(tokens)
 
             next, ok := parse_binary_expr(tokens, 0).?
             if !ok do break
             SmartArray_append(&values, next)
 
-            skip_whitespace(tokens)
             comma, isComma := try_consume(tokens, .Comma).?
             if !isComma do break
 
@@ -295,7 +309,7 @@ parse_assign_list_expr :: proc(tokens : ^[]Token) -> Maybe(^Ast) {
 
         valuesExpr, valuesValid := realise_list(c, &values).?
     
-        left = new_ast(assign, BinaryExpr{left, valuesExpr})
+        left = new_ast(assign, AssignExpr{left, valuesExpr})
         if !valuesValid do return new_error(assign, left, "Expected a value or a list of values for assignment")
     } else if assign, isConstAssign := try_consume(tokens, .Colon).?;isConstAssign {
         values := SmartArray_make(ListExpr)
@@ -303,14 +317,13 @@ parse_assign_list_expr :: proc(tokens : ^[]Token) -> Maybe(^Ast) {
         c : Token
 
         for {
-            skip_whitespace_or_newline(tokens)
+            skip_newline(tokens)
 
             next, ok := parse_binary_expr(tokens, 0).?
             if !ok do break
         
             SmartArray_append(&values, next)
 
-            skip_whitespace(tokens)
             comma, isComma := try_consume(tokens, .Comma).?
             if !isComma do break
 
@@ -320,52 +333,64 @@ parse_assign_list_expr :: proc(tokens : ^[]Token) -> Maybe(^Ast) {
         valuesExpr, valuesValid := realise_list(c, &values).?
         
         left = new_ast(assign, BinaryExpr{left, valuesExpr})
-        if !valuesValid do return new_error(assign, left, "Expected a value or a list of values for assignment")
+        if !valuesValid {
+            consume_stmt_end(tokens)
+            return new_error(assign, left, "Expected a value or a list of values for assignment")
+        }
     }
-
+    consume_stmt_end(tokens)
     if needsType do return new_error(colon, left, "Missing a type/type list in the declaration")
     return left
     
     //return realise_list({Kind =  .Continue}, &list)
 }
 is_assignment :: proc(token : Token) -> bool {
-    return false
+    #partial switch token.Kind {
+        case: 
+            return false
+        case .Assign,
+             .AddAs, .SubAs,
+             .MulAs, .DivAs, .ModAs,
+             .ShiftLeftAs, .ShiftRightAs, .ShiftRightArAs,
+             .RotateLeftAs, .RotateRightAs:
+            return true
+    }
 }
+@(require_results)
 parse_single_assign_expr :: proc(tokens : ^[]Token) -> Maybe(^Ast) {
-    skip_whitespace_or_newline(tokens)
+    skip_newline(tokens)
 
     left, leftOk := parse_binary_expr(tokens, 0).?
     if !leftOk do return nil
 
-    skip_whitespace_or_newline(tokens)
-    try_consume(tokens, .Assign)
-
-    return nil
+    skip_newline(tokens)
+    assign, isAssign := try_consume(tokens, .Assign).?
+    if !isAssign do return left
+    
+    expr := AssignExpr{left, nil}
+    right, rightOk := parse_binary_expr(tokens, 0).?
+    if !rightOk do return new_error(assign, new_ast(assign, expr), "Expected a value for assignment")
+    expr.Right = right
+    return new_ast(assign, expr)
 }
 
-stmt_end :: proc(tokens : ^[]Token) -> (inserted : bool) {
-    skip_whitespace(tokens)
-    t, _ := peek_one(tokens)
-    #partial switch t.Kind {
-        case: 
-            return false
-        case .Newline, .Semicolon:
-            skip_one(tokens)
-            return true
+@(require_results)
+parse_stmt :: proc(tokens : ^[]Token) -> (expr : Maybe(^Ast)) {
+    if yank, isYank := try_consume(tokens, .Yank).?; isYank {
+        return finish_yank_stmt(yank, tokens)
+    }
+    else {
+        return parse_assign_list_stmt(tokens)
     }
 }
 
-parse_stmt :: proc(tokens : ^[]Token) -> Maybe(^Ast) {
-    first := parse_binary_expr(tokens, 0)
-        return nil
-
-}
-
+@(require_results)
 parse_decl_list :: proc(tokens : ^[]Token) -> Maybe(^Ast) {
     return nil
 }
+@(require_results)
 parse_binary_expr :: proc(tokens : ^[]Token, prec : int) -> Maybe(^Ast) {
-    skip_whitespace_or_newline(tokens)
+    skip_newline(tokens)
      
     left, leftOk := parse_call(tokens).?
     if !leftOk {
@@ -415,7 +440,7 @@ new_ast :: proc(token : Token, with : $T) -> (^Ast) where intrinsics.type_is_var
     a.Variant = with
     return a
 }
-
+@(require_results)
 parse_call :: proc(tokens : ^[]Token) -> Maybe(^Ast) {
     
     expr, exprOk := parse_atom(tokens).?
@@ -423,19 +448,38 @@ parse_call :: proc(tokens : ^[]Token) -> Maybe(^Ast) {
 
     
     for {
-        skip_whitespace(tokens)
         paren, ok := try_consume(tokens, .LeftParen).?
 
         if !ok do break
         //DO ARGUMENTS!!!!
-        expr = new_ast(paren, CallExpr{expr, {}})
+        list : ListExpr
+        skip_newline(tokens)
+        t, _ := peek_one(tokens)
+        if t.Kind != .RightParen do list = parse_list(tokens)
+        expr = new_ast(paren, CallExpr{expr, list})
 
         if _, closed := try_consume(tokens, .RightParen).?; !closed {
             err, _ := peek_one(tokens)
-            expr = new_error(err, expr, "Expected a ')'")
+            expr = new_error(err, expr, "Unclosed function call, expected a ')'")
         }
     }
     return expr
+}
+
+consume_stmt_end :: proc(tokens : ^[]Token) -> bool {
+    token, ok := peek_one(tokens)
+    if !ok do return false
+    if token.Kind != .Newline && token.Kind != .Semicolon do return false
+    skip_one(tokens)
+    return true
+}
+
+@(require_results)
+finish_yank_stmt :: proc(yank : Token, tokens : ^[]Token) -> ^Ast {
+    assert(yank.Kind == .Yank)
+    value : Maybe(^Ast)
+    if !consume_stmt_end(tokens) do value = parse_list_expr(tokens)
+    return new_ast(yank, YankExpr{value})
 }
 
 @(require_results)
@@ -464,13 +508,13 @@ parse_atom :: proc(tokens : ^[]Token) -> Maybe(^Ast) {
         
         case .LeftParen: {
             skip_one(tokens)
-            skip_whitespace_or_newline(tokens)
-            n := parse_binary_expr(tokens, 0)
+            skip_newline(tokens)
+            n := parse_list_expr(tokens)
             if n == nil do return new_error(token, n, "Expected an operand")
 
-            skip_whitespace_or_newline(tokens)
+            skip_newline(tokens)
             t, _ := take_one(tokens)
-            if t.Kind != .RightParen do return new_error(token, n, "Expected a ')'")
+            if t.Kind != .RightParen do return new_error(token, n, fmt.aprintf("Expected a ')', got '%v'", t.Literal))
             
             //skip_one(tokens)
             return n
@@ -478,7 +522,7 @@ parse_atom :: proc(tokens : ^[]Token) -> Maybe(^Ast) {
         case .Sub,
              .Not: {
             skip_one(tokens)  
-            skip_whitespace_or_newline(tokens)
+            skip_newline(tokens)
             n := parse_binary_expr(tokens, 99999)
 
             unary := new_ast(token, UnaryExpr{n})
@@ -486,166 +530,9 @@ parse_atom :: proc(tokens : ^[]Token) -> Maybe(^Ast) {
 
             return unary
         }
-
     }
-
     return nil
 }
-
-
-
-print_indents :: proc(n : int) {
-    for n in 0..<n {
-        fmt.print("  ")
-    }
-}
-print_node :: proc {
-    print_node_indent,
-    print_node_default,
-}
-print_node_default :: proc(n : Ast) {
-    i := 0
-    print_node_indent(n, &i)
-    fmt.print(flush = true)
-
-}
-print_node_indent :: proc(n : Ast, indent : ^int, printIndent : bool = true) {
-    p_name_token :: proc(n : Ast) {
-        fmt.print(reflect.union_variant_typeid(n.Variant))
-        fmt.print("(")
-        fmt.print(n.Token.Literal)
-        fmt.print(")")
-    }
-    p_name_token_nl :: proc(n : Ast) {
-        fmt.print(reflect.union_variant_typeid(n.Variant))
-        fmt.print("(")
-        fmt.print(n.Token.Literal)
-        fmt.println(")")
-    }
-
-    p_name_nl :: proc(n : Ast) {
-        fmt.println(reflect.union_variant_typeid(n.Variant))
-    }
-
-    err_nil :: proc() {
-        fmt.print("\e[0;31m")
-        fmt.println("nil")
-        fmt.print("\e[0m")
-    }
-
-    print_msg :: proc(msg : string)
-    {
-        fmt.print("\e[0;33m")
-        fmt.println(msg)
-        fmt.print("\e[0m")
-    }
-
-
-    #partial switch variant in n.Variant {
-        case: p_name_token_nl(n)
-        case ErrorExpr: {
-            fmt.print("\e[0;31m")
-            fmt.print("Error")
-            next, ok := variant.ErronousNode.?
-            //if !ok {
-            fmt.print("(" )
-            if !ok {
-                fmt.print("\e[0m")
-                fmt.print(n.Token.Kind)
-                fmt.print(", ")
-            }
-            fmt.print("\e[0;33m")
-            fmt.print(variant.Message)
-            fmt.print("\e[0;31m")
-            fmt.print(")!")
-            fmt.print("\e[0m")
-
-                //return
-            //}
-            if ok do print_node(next^, indent)
-            else do fmt.println()
-        }
-        case UnaryExpr: {
-            p_name_token(n)
-            //indent^ += 1
-            //print_indents(indent^)
-            fmt.print("|> ")
-            if n, ok := variant.Operand.?; ok {
-                print_node(n^, indent)
-            }
-            else do err_nil()
-
-            //indent^ -= 1
-        }
-        case BinaryExpr: {
-            p_name_token_nl(n)
-            indent^ += 1
-
-            print_indents(indent^)
-            print_node(variant.Left^, indent)
-
-            print_indents(indent^)
-            if n, ok := variant.Right.?; ok {
-                print_node(n^, indent)
-            } 
-            else do err_nil()
-
-            indent^ -= 1
-        }
-        case DeclExpr: {
-            p_name_token_nl(n)
-            indent^ += 1
-
-            print_indents(indent^)
-            if n, ok := variant.Names.?; ok {
-                print_node(n^, indent)
-            }
-            else do print_msg("anonymous")
-
-            print_indents(indent^)
-            if n, ok := variant.Types.?; ok {
-                print_node(n^, indent)
-            } 
-            else do print_msg("untyped")
-
-            indent^ -= 1
-        }
-        case ListExpr: {
-            //fmt.println(variant)
-            
-            p_name_token_nl(n)
-            indent^ += 1
-            l := variant
-            asts := SmartArray_slice(&l)
-            //fmt.printfln("%#v", asts)
-            
-            for a in asts {
-                print_indents(indent^)
-                //if a, ok := a.?; ok {
-                    print_node(a^, indent)
-                //}
-                //else do err_nil()
-            }
-            indent^ -= 1       
-        }
-        case CallExpr: {
-            p_name_nl(n)
-            
-            indent^ += 1
-            print_indents(indent^)
-            fmt.print("\e[0;33m")
-            fmt.print("Params not implemented")
-            fmt.println("\e[0m")
-
-            print_indents(indent^)
-            print_node(variant.Callee^, indent)
-
-            indent^ -= 1
-        }
-    }
-}
-
-
 
 op_prec :: proc(kind : TokenKind) -> int {
     #partial switch kind {

@@ -23,7 +23,7 @@ TokenKind :: enum(i16)
     Selector,      //.
     Comma,         //,
     Arrow,         //->
-    Whitespace,    //Tab or space
+    //Whitespace,    //Tab or space
     Newline,       //\n, used for semicolon insertion
 
     StringLiteral,
@@ -423,18 +423,18 @@ lex :: proc(ctx : ^LexingContext) -> Maybe(Token) {
         }
     }
     if is_whitespace(ctx.Current) {
-        token := Token{
-            Position = ctx.Position,
-            Kind     = .Whitespace,
-        }
+        //token := Token{
+        //    Position = ctx.Position,
+        //    Kind     = .Whitespace,
+        //}
         for {
-            _, err := str.write_rune(&ctx.CurrentString, ctx.Current)
+            //_, err := str.write_rune(&ctx.CurrentString, ctx.Current)
             if !ctx_next(ctx) do break
             if !is_whitespace(ctx.Current) do break
         }
-        s, err := ctx_finish_literal(ctx)
-        token.Literal = s
-        return token
+        //s, err := ctx_finish_literal(ctx)
+        //token.Literal = s
+        //return token
     }
     token := Token {
         Position = ctx.Position

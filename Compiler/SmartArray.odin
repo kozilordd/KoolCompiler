@@ -1,12 +1,12 @@
 package Kool
 
 import "base:runtime"
-import "core:fmt"
-import "core:reflect"
-import "core:strings"
-import "core:io"
-//Allocator :: runtime.Allocator
-//Allocator_Error :: runtime.Allocator_Error
+
+@(private="file")
+Allocator :: runtime.Allocator
+
+@(private="file")
+Allocator_Error :: runtime.Allocator_Error
 
 SmartArray :: struct(T : typeid, Inline : int) where size_of([dynamic;Inline]T) >= size_of([dynamic]T) {  
    
