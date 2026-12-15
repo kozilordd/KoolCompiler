@@ -23,6 +23,7 @@ Asts :: union {
     ListExpr,
     CallExpr,
     YankExpr,
+    IfExpr,
     AssignExpr,
     BinaryExpr,
     UnaryExpr,
@@ -36,6 +37,11 @@ Ast :: struct {
 }
 Expr :: struct {
 
+}
+IfExpr :: struct {
+    Cond : Maybe(^Ast),
+    Body : Maybe(^Ast),
+    Else : Maybe(^Ast),
 }
 YankExpr :: struct {
     Value : Maybe(^Ast),
@@ -186,11 +192,36 @@ parse_list :: proc(tokens : ^[]Token) -> ListExpr{
 
     return list
 }
-parse_expr :: proc(tokens : ^[]Token) -> Maybe(^Ast) {
+parse_expr :: proc(tokens : ^[]Token) -> Maybe(^Ast) 
+{
     if brace, isBrace := try_consume(tokens, .LeftBrace).?; isBrace {
         return finish_scope_expr(brace, tokens)
     }
-    else do return parse_single_assign_expr(tokens)
+
+    if _if, isIf := try_consume(tokens, .If).?; isIf {
+        expr : IfExpr
+        cond, condExists := parse_binary_expr(tokens, 0).?
+        if !condExists do return new_error(_if, new_ast(_if, expr), "Expected a condition for the if expression")
+        expr.Cond = cond
+
+        try_consume(tokens, .Newline)
+        if then, isThen := try_consume(tokens, .Then).?; isThen {
+            body, hasBody := parse_expr(tokens).?
+            if !hasBody do return new_error(_if, new_ast(_if, expr), "If expression has no body")
+            expr.Body = body
+        }
+        else if brace, isBrace := try_consume(tokens, .LeftBrace).?; isBrace {
+            body := finish_scope_expr(brace, tokens)
+            expr.Body = body
+        }
+        else do return new_error(_if, new_ast(_if, expr), "If expression has no body")
+
+        try_consume(tokens, .Newline)
+        if _else, isElse := try_consume(tokens, .Else).?; isElse do expr.Else = parse_expr(tokens)
+        return new_ast(_if, expr)
+    }
+
+    return parse_single_assign_expr(tokens)
 }
 parse_list_expr :: proc(tokens : ^[]Token) -> Maybe(^Ast) {
     skip_newline(tokens)

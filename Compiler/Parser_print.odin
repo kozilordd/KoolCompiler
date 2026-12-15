@@ -38,16 +38,21 @@ print_node_indent :: proc(n : Ast, indent : ^int, printIndent : bool = true) {
         fmt.println(reflect.union_variant_typeid(n.Variant))
     }
 
-     p_name :: proc(n : Ast) {
+    p_name :: proc(n : Ast) {
         fmt.print(reflect.union_variant_typeid(n.Variant))
     }
-
+    
     err_nil :: proc() {
         fmt.print("\e[0;31m")
         fmt.println("nil")
         fmt.print("\e[0m")
     }
-
+    print_node_or_nil :: proc(node : Maybe(^Ast), indent : ^int) {
+        switch n in node {
+            case nil: err_nil()
+            case ^Ast: print_node(n^, indent)
+        }
+    }
     print_msg :: proc(msg : string)
     {
         fmt.print("\e[0;33m")
@@ -197,6 +202,24 @@ print_node_indent :: proc(n : Ast, indent : ^int, printIndent : bool = true) {
                 print_indents(indent^)
                 fmt.println("}")
             }
+        }
+        case IfExpr: {
+            p_name_nl(n)
+            indent^ += 1
+            print_indents(indent^)
+            fmt.print("Cond: ")
+            //print_indents(indent^)
+            print_node_or_nil(variant.Cond, indent)
+
+            print_indents(indent^)
+            print_node_or_nil(variant.Body, indent)
+
+            if _else, ok := variant.Else.?; ok {
+                print_indents(indent^)
+                fmt.print("Else: ")
+                print_node(_else^, indent)
+            }
+            indent^ -= 1
         }
     }
 }
