@@ -374,7 +374,7 @@ add_ints              :: fn(x, y : int) -> int <| x + y
 
 n := {
     val := do_complex_stuff()
-    if is_correct(val) then <| val
+    <| if is_correct(val) then val
     else {
         refined := refine_value(val)
         refined => clamp(min, max)
@@ -408,19 +408,19 @@ n : int = {
 }
 
 
-Map :: struct<Key, Value : type> {
+Map :: struct!<Key, Value : type> {
 
 }
 
-Set :: Map<Value = nil>
+Set :: Map!<Value = nil>
 
 size_of(n)
 
 n.$SizeOf
 
-m := Map<string, int>{}
+m := Map!<string, int>{}
 
 
 insert :: proc(m : ^Map($Key, $Value), value : Value)
 
-insert :: fn(m : ^Map, value : m.$Value)
+insert :: fn(m : ^Map!, value : m.$Value)

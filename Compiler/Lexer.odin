@@ -23,6 +23,8 @@ TokenKind :: enum(i16)
     Selector,      //.
     Comma,         //,
     Arrow,         //->
+    Template,      //!<
+    MatchArm,      //=>
     //Whitespace,    //Tab or space
     Newline,       //\n, used for semicolon insertion
 
@@ -34,6 +36,7 @@ TokenKind :: enum(i16)
     Then,
     Else,
     For,
+    Is,
     In,
     Do,
     Continue,
@@ -133,6 +136,7 @@ match_keyword :: proc(t : ^Token) {
         case "then":     Kind = .Then
         case "else":     Kind = .Else
         case "for":      Kind = .For
+        case "is":       Kind = .Is
         case "in":       Kind = .In
         case "do":       Kind = .Do
         case "continue": Kind = .Continue
@@ -214,15 +218,16 @@ lex_symbol :: proc(ctx : ^LexingContext) -> Maybe(Token) {
         case '!': 
             ctx_next(ctx)
             switch ctx.Current {
-                case:     token.Kind = .Not;   token.Literal = "!"
-                case '=': token.Kind = .NotEq; token.Literal = "!="; ctx_next(ctx)
+                case:     token.Kind = .Not;      token.Literal = "!"
+                case '=': token.Kind = .NotEq;    token.Literal = "!="; ctx_next(ctx)
+                case '<': token.Kind = .Template; token.Literal = "!<"; ctx_next(ctx)
             }      
         case '=': 
             ctx_next(ctx)
             switch ctx.Current {
-                case:     token.Kind = .Assign; token.Literal = "="
-                case '=': token.Kind = .Equal;  token.Literal = "=="; ctx_next(ctx)
-                case '>': token.Kind = .Pipe;   token.Literal = "=>"; ctx_next(ctx)
+                case:     token.Kind = .Assign;     token.Literal = "="
+                case '=': token.Kind = .Equal;      token.Literal = "=="; ctx_next(ctx)
+                case '>': token.Kind = .MatchArm;   token.Literal = "=>"; ctx_next(ctx)
             } 
         case '<': 
             ctx_next(ctx)
@@ -306,6 +311,7 @@ lex_symbol :: proc(ctx : ^LexingContext) -> Maybe(Token) {
             switch ctx.Current {
                 case:     token.Kind = .Or;        token.Literal = "|"
                 case '=': token.Kind = .OrAs;      token.Literal = "|="; ctx_next(ctx)
+                case '>': token.Kind = .Pipe;      token.Literal = "|>"; ctx_next(ctx)
                 case '|': token.Kind = .LogicalOr; token.Literal = "||"; ctx_next(ctx)
             }
         case '&': 

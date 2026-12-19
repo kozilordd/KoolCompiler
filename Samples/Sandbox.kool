@@ -1,5 +1,156 @@
-Prose :: fn() -> string ¶
-    fmt.print("We are charlie kirk")
-⁋
 
 
+
+
+
+Map :: struct!<TKey, TVal> {
+    Entry :: struct {Key : TKey, Value : TValue}
+    
+    ...
+}
+
+m := Map!<string, int>
+
+m := Map![string, int]
+
+
+
+
+parse_expr :: proc(tokens : ^[]Token) -> Maybe(^Ast) 
+{
+    if brace, isBrace := try_consume(tokens, .LeftBrace).?; isBrace {
+        return finish_scope_expr(brace, tokens)
+    }
+
+    if _if, isIf := try_consume(tokens, .If).?; isIf {
+        expr : IfExpr
+        cond, condExists := parse_binary_expr(tokens, 0).?
+        if !condExists do return new_error(_if, new_ast(_if, expr), "Expected a condition for the if expression")
+        expr.Cond = cond
+
+        try_consume(tokens, .Newline)
+        if then, isThen := try_consume(tokens, .Then).?; isThen {
+            body, hasBody := parse_expr(tokens).?
+            if !hasBody do return new_error(_if, new_ast(_if, expr), "If expression has no body")
+            expr.Body = body
+        }
+        else if brace, isBrace := try_consume(tokens, .LeftBrace).?; isBrace {
+            expr.Body = body
+        }
+        else do return new_error(_if, new_ast(_if, expr), "If expression has no body")
+
+        try_consume(tokens, .Newline)
+        if _else, isElse := try_consume(tokens, .Else).?; isElse do expr.Else = parse_expr(tokens)
+        return new_ast(_if, expr)
+    }
+
+    return parse_single_assign_expr(tokens)
+}
+
+
+parse_expr :: fn(tokens : ^[]Token) -> Maybe!<^Ast>
+{
+    if brace is in try_consume(tokens, .LeftBrace)
+        then return finish_scope_expr(brace, tokens)
+    if _if is in try_consume(tokens, .If) {
+        expr : IfExpr
+
+        expr.Cond = parse_binary_expr(tokens, 0).? else 
+            then return new_error(_if, new_ast(_if, expr), "Expected a condition for the if expression")
+
+        try_consume(tokens. .Newline)
+
+        if _then is in try_consume(tokens, .Then)
+            then expr.Body = parse_expr(tokens).? else
+                then return new_error(_if, new_ast(_if, expr), "If expression has no body")
+        else if brace is in try_consume(tokens, .LeftBrace).?
+            then expr.Body = finish_scope_expr(brace, tokens)
+        else
+            then return new_error(_if, new_ast(_if, expr), "If expression has no body")
+
+        try_consume(tokens, .Newline)
+
+        if _else is in try_consume(tokens, .Else)
+            then expr.Else = parse_expr(tokens)
+        
+        return new_ast(_if, expr)
+    }
+
+    return parse_single_assign_expr(tokens)
+}
+
+
+//Rust
+let config_max = Some(37);
+if let Some(max) = config_max {
+    println!("The maximum is configured to be {max}");
+}
+
+//Kool
+config_max := ?int(37)
+if max is in config_max {
+    fmt.println(@"The maximum is configured to be {max}")
+}
+
+
+
+
+//Enum groups
+
+TokenKind :: enum {
+    Keywords {
+        If,
+        Else,
+        Then,
+        Do,
+        For,
+        Match,
+        
+        Fn,
+        Return,
+        Break,
+        Continue,
+
+        OrError,
+
+        Discard,
+    },
+
+
+    Operators {
+        Add,
+        Sub,
+        Mul,
+        Div,
+        Assignments {
+            AddEq,
+            SubEq,
+            MulEq,
+            DivEq,
+        },
+
+        Yank,
+        Pipe,
+        
+        Question,
+        Selector,
+        VariantSelector,
+        SomeSelector,
+    }
+}
+
+someToken
+assignment is .Assignments in someToken else .{}
+
+
+is_assignment :: fn(token : Token) -> bool { 
+    return token is .Assignments
+} 
+
+pipe_or_panic :: fn(node : ^Ast) -> PipeExpr {
+    return .PipeExpr in node.Variant else panic()
+}
+is_pipe       :: fn(node : ^Ast) -> bool {
+    return node.Variant is .PipeExpr
+}
+yank is .YankExpr in node.Variant else panic()

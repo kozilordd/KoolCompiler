@@ -221,5 +221,46 @@ print_node_indent :: proc(n : Ast, indent : ^int, printIndent : bool = true) {
             }
             indent^ -= 1
         }
+    
+        case MatchExpr: {
+            p_name_nl(n)
+            indent^ += 1
+            if matches, isMatches := variant.Matches.?; isMatches {
+                print_indents(indent^)
+                print_node(matches^, indent)
+                print_indents(indent^)
+                fmt.print("In: ")
+                print_node_or_nil(variant.Targets, indent)           
+            }
+            else {
+                print_indents(indent^)
+                print_node_or_nil(variant.Targets, indent)
+            }
+
+            print_indents(indent^)
+            _arms := variant.Arms
+            arms := SmartArray_slice(&_arms)
+
+            if len(arms) <= 0 do fmt.println("{}")
+            else {
+                fmt.println("{")
+                indent^ += 1
+                _arms := variant.Arms
+                arms := SmartArray_slice(&_arms)
+                for arm in arms {
+                    print_indents(indent^)
+                    print_node(arm^, indent)
+                }
+                indent^ -= 1
+                print_indents(indent^)
+                fmt.println("}")
+            }     
+        }
+        case MatchArmExpr: {
+            print_node_or_nil(variant.Pattern, indent)
+            print_indents(indent^)
+            fmt.print(" => ")
+            print_node_or_nil(variant.Match, indent)
+        }
     }
 }

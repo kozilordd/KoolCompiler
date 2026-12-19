@@ -24,12 +24,18 @@ Asts :: union {
     CallExpr,
     YankExpr,
     IfExpr,
+
+    MatchExpr,
+    MatchArmExpr,
+    
+    SelectorExpr,
     AssignExpr,
     BinaryExpr,
     UnaryExpr,
     IdentifierExpr,
-    NumberExpr,
+    LiteralExpr,
     ScopeExpr,
+    SpecialValueExpr,
 }
 Ast :: struct {
     Token   : Token,
@@ -38,10 +44,29 @@ Ast :: struct {
 Expr :: struct {
 
 }
+
+SelectorExpr  :: struct {
+    Target    : Maybe(^Ast),
+    Selection : Maybe(^Ast)
+}
+SpecialValueExpr :: struct {
+
+}
 IfExpr :: struct {
     Cond : Maybe(^Ast),
     Body : Maybe(^Ast),
     Else : Maybe(^Ast),
+}
+//match target {}
+//match matches in target {}
+MatchExpr :: struct {
+    Targets  : Maybe(^Ast),    // match _ in target | match target
+    Matches  : Maybe(^Ast),    // match matches in _ 
+    Arms     : ListExpr,       // x => y
+}
+MatchArmExpr :: struct {
+    Pattern  : ^Ast,
+    Match    : Maybe(^Ast),
 }
 YankExpr :: struct {
     Value : Maybe(^Ast),
@@ -60,8 +85,8 @@ DeclContext :: enum {
     NameFirst,
     TypeFirst,
 }
-DeclExpr  :: struct {
 
+DeclExpr  :: struct {
     Names : Maybe(^Ast),
     Types : Maybe(^Ast),
 }
@@ -92,7 +117,7 @@ ScopeExpr :: struct {
 }
 
 IdentifierExpr :: struct {}
-NumberExpr :: struct {}
+LiteralExpr :: struct {}
 
 @(require_results)
 take_one :: proc(slice : ^[]$T) -> (T, bool) {
@@ -198,33 +223,9 @@ parse_expr :: proc(tokens : ^[]Token) -> Maybe(^Ast)
         return finish_scope_expr(brace, tokens)
     }
 
-    if _if, isIf := try_consume(tokens, .If).?; isIf {
-        expr : IfExpr
-        cond, condExists := parse_binary_expr(tokens, 0).?
-        if !condExists do return new_error(_if, new_ast(_if, expr), "Expected a condition for the if expression")
-        expr.Cond = cond
-
-        try_consume(tokens, .Newline)
-        if then, isThen := try_consume(tokens, .Then).?; isThen {
-            body, hasBody := parse_expr(tokens).?
-            if !hasBody do return new_error(_if, new_ast(_if, expr), "If expression has no body")
-            expr.Body = body
-        }
-        else if brace, isBrace := try_consume(tokens, .LeftBrace).?; isBrace {
-            body := finish_scope_expr(brace, tokens)
-            expr.Body = body
-        }
-        else do return new_error(_if, new_ast(_if, expr), "If expression has no body")
-
-        try_consume(tokens, .Newline)
-        if _else, isElse := try_consume(tokens, .Else).?; isElse do expr.Else = parse_expr(tokens)
-        return new_ast(_if, expr)
-    }
-
     return parse_single_assign_expr(tokens)
 }
 parse_list_expr :: proc(tokens : ^[]Token) -> Maybe(^Ast) {
-    skip_newline(tokens)
     list := SmartArray_make(ListExpr)
 
     listToken : Token
@@ -278,7 +279,7 @@ parse_assign_list_stmt :: proc(tokens : ^[]Token) -> Maybe(^Ast) {
         for {
             skip_newline(tokens)
 
-            next, ok := parse_binary_expr(tokens, 0).?
+            next, ok := parse_expr(tokens).?
             if !ok do break
             SmartArray_append(&names, next)
 
@@ -312,7 +313,7 @@ parse_assign_list_stmt :: proc(tokens : ^[]Token) -> Maybe(^Ast) {
             for {
                 skip_newline(tokens)
 
-                next, ok := parse_binary_expr(tokens, 0).?
+                next, ok := parse_expr(tokens).?
                 if !ok do break
                 needsType = false
                 SmartArray_append(&types, next)
@@ -353,7 +354,7 @@ parse_assign_list_stmt :: proc(tokens : ^[]Token) -> Maybe(^Ast) {
         valuesExpr, valuesValid := realise_list(c, &values).?
     
         left = new_ast(assign, AssignExpr{left, valuesExpr})
-        if !valuesValid do return new_error(assign, left, "Expected a value or a list of values for assignment")
+        if !valuesValid do return new_error(left, "Expected a value or a list of values for assignment")
     } else if assign, isConstAssign := try_consume(tokens, .Colon).?;isConstAssign {
         values := SmartArray_make(ListExpr)
         needsType = false
@@ -378,11 +379,11 @@ parse_assign_list_stmt :: proc(tokens : ^[]Token) -> Maybe(^Ast) {
         left = new_ast(assign, BinaryExpr{left, valuesExpr})
         if !valuesValid {
             consume_stmt_end(tokens)
-            return new_error(assign, left, "Expected a value or a list of values for assignment")
+            return new_error(left, "Expected a value or a list of values for assignment")
         }
     }
     consume_stmt_end(tokens)
-    if needsType do return new_error(colon, left, "Missing a type/type list in the declaration")
+    if needsType do return new_error(left, "Missing a type/type list in the declaration")
     return left
     
     //return realise_list({Kind =  .Continue}, &list)
@@ -412,7 +413,7 @@ parse_single_assign_expr :: proc(tokens : ^[]Token) -> Maybe(^Ast) {
     
     expr := AssignExpr{left, nil}
     right, rightOk := parse_binary_expr(tokens, 0).?
-    if !rightOk do return new_error(assign, new_ast(assign, expr), "Expected a value for assignment")
+    if !rightOk do return new_error(new_ast(assign, expr), "Expected a value for assignment")
     expr.Right = right
     return new_ast(assign, expr)
 }
@@ -442,7 +443,7 @@ parse_binary_expr :: proc(tokens : ^[]Token, prec : int) -> Maybe(^Ast) {
     if !leftOk {
         errToken, ok := take_one(tokens)
         if !ok do return nil
-        return new_error(errToken, nil, fmt.aprintf("Unexpected token: '%v'", errToken.Literal))
+        return new_error(errToken, fmt.aprintf("Unexpected token: '%v'", errToken.Literal))
     }
     for {
         node := parse_incr_prec(tokens, left, prec)
@@ -473,9 +474,30 @@ a, b, c, d = 1, 2, 3, 4
 
 */
 @(require_results)
-new_error :: proc(token : Token, erronous : Maybe(^Ast), message : string) -> (err : ^Ast) {
+new_error :: proc{
+    new_error_ast,
+    //new_error_maybe_ast,
+    new_error_token,
+}
+@(require_results)
+new_error_token :: proc(t : Token, message : string) -> (err : ^Ast) {
     err = new(Ast)
-    err.Token = token
+    err.Token = t
+    err.Variant = ErrorExpr{nil, message}
+    return
+}
+@(require_results)
+new_error_maybe_ast :: proc(erronous : Maybe(^Ast), message : string, token : Token) -> (err : ^Ast) {
+    err = new(Ast)
+    if n, ok := erronous.?;ok do err.Token = n.Token
+    else do err.Token = token
+    err.Variant = ErrorExpr{erronous, message}
+    return
+}
+new_error_ast :: proc(erronous : ^Ast, message : string, errToken : Maybe(Token) = nil) -> (err : ^Ast) {
+    assert(erronous != nil)
+    err = new(Ast)
+    err.Token = erronous.Token
     err.Variant = ErrorExpr{erronous, message}
     return
 }
@@ -487,8 +509,7 @@ new_ast :: proc(token : Token, with : $T) -> (^Ast) where intrinsics.type_is_var
     return a
 }
 @(require_results)
-parse_call :: proc(tokens : ^[]Token) -> Maybe(^Ast) {
-    
+parse_call :: proc(tokens : ^[]Token) -> Maybe(^Ast) {  
     expr, exprOk := parse_atom(tokens).?
     if !exprOk do return nil
 
@@ -506,7 +527,7 @@ parse_call :: proc(tokens : ^[]Token) -> Maybe(^Ast) {
 
         if _, closed := try_consume(tokens, .RightParen).?; !closed {
             err, _ := peek_one(tokens)
-            expr = new_error(err, expr, "Unclosed function call, expected a ')'")
+            expr = new_error(expr, "Unclosed function call, expected a ')'")
         }
     }
     return expr
@@ -555,27 +576,31 @@ parse_atom :: proc(tokens : ^[]Token) -> Maybe(^Ast) {
         case: {
 
         }
-
-
-        case .NumberLiteral: {
+        case .NumberLiteral, .StringLiteral: {
             skip_one(tokens)
-            return new_ast(token, NumberExpr{})
+            return new_ast(token, LiteralExpr{})
         }
-        case .Identifier:
-        {
+        case .Selector: {
+            skip_one(tokens)
+            return new_ast(token, SelectorExpr{nil, parse_atom(tokens)})
+        }
+        case .Identifier: {
             skip_one(tokens)
             return new_ast(token, IdentifierExpr{})           
         }
-        
+        case .True, .False, .Nil: {
+            skip_one(tokens)
+            return new_ast(token, SpecialValueExpr{})
+        }
         case .LeftParen: {
             skip_one(tokens)
             skip_newline(tokens)
-            n := parse_list_expr(tokens)
-            if n == nil do return new_error(token, n, "Expected an operand")
+            n, ok := parse_list_expr(tokens).?
+            if !ok do return new_error(n, "Expected an operand")
 
             skip_newline(tokens)
             t, _ := take_one(tokens)
-            if t.Kind != .RightParen do return new_error(token, n, fmt.aprintf("Expected a ')', got '%v'", t.Literal))
+            if t.Kind != .RightParen do return new_error(n, fmt.aprintf("Expected a ')', got '%v'"))
             
             //skip_one(tokens)
             return n
@@ -587,11 +612,89 @@ parse_atom :: proc(tokens : ^[]Token) -> Maybe(^Ast) {
             n := parse_binary_expr(tokens, 99999)
 
             unary := new_ast(token, UnaryExpr{n})
-            if n == nil do return new_error(token, unary, "Expected a right-side operand for a unary operator")
+            if n == nil do return new_error(unary, "Expected a right-side operand for a unary operator")
 
             return unary
         }
+        
+        case .If: {
+            skip_one(tokens)
+            expr : IfExpr
+            cond, cOk := parse_binary_expr(tokens, 0).?
+            if !cOk do return new_error(new_ast(token, expr), "Expected a condition for the if expression")
+            expr.Cond = cond
+
+            try_consume(tokens, .Newline)
+            if then, isThen := try_consume(tokens, .Then).?; isThen {
+                body, hasBody := parse_expr(tokens).?
+                if !hasBody do return new_error(new_ast(token, expr), "If expression is missing a body")
+                expr.Body = body
+            }
+            else if brace, isBrace := try_consume(tokens, .LeftBrace).?; isBrace {
+                body := finish_scope_expr(brace, tokens)
+                expr.Body = body
+            }
+            else do return new_error(new_ast(token, expr), "If expression is missing a body")
+
+            try_consume(tokens, .Newline)
+            if _else, isElse := try_consume(tokens, .Else).?; isElse do expr.Else = parse_expr(tokens)
+            return new_ast(token, expr)
+        }
+        
+        case .Match: {
+            skip_one(tokens)
+            expr : MatchExpr
+            list := parse_list_expr(tokens)
+            if _in, isIn := try_consume(tokens, .In).?; isIn {
+                expr.Matches = list
+                                            
+                expr.Targets = parse_list_expr(tokens)
+            } else do expr.Targets = list
+
+            try_consume(tokens, .Newline)
+            scope, isScope := try_consume(tokens, .LeftBrace).?
+            if !isScope do return new_error(new_ast(token, expr), "match expression is missing a body")
+
+            arms := SmartArray_make(ListExpr)
+            for {
+                t, ok := peek_one(tokens)
+                if !ok || t.Kind == .RightBrace {
+                    skip_one(tokens)
+                    break
+                }
+                
+                arm : MatchArmExpr
+                
+                pattern, patternExists := parse_list_expr(tokens).?
+                if !patternExists do pattern = new_error(nil, "Missing pattern")
+                
+                arm.Pattern = pattern
+
+                try_consume(tokens, .Newline)
+                noArmToken := false
+                armToken, matchArm := try_consume(tokens, .MatchArm).?
+                if !matchArm {
+                    noArmToken = true
+                }
+
+                match, matchExists := parse_stmt(tokens).?
+                if !matchExists do match = new_error(match, "Missing match")
+                
+                arm.Match = match
+                
+                expr := new_ast(armToken, arm)
+                if !matchArm do expr = new_error(expr, "Expected '=>'")
+
+
+                SmartArray_append(&arms, expr)
+            }
+            expr.Arms = arms
+
+            return new_ast(token, expr)
+        }
+        
     }
+
     return nil
 }
 

@@ -1,7 +1,6 @@
-a, b := {
-    tmp := 12
-    <| tmp + 2
-}, {
-    tmp := func()
-    <| process(tmp)
+
+n := match x in some_func() {
+    "hello"   => .Greeting
+    "Goodbye" => .Farewell
+    "John"    => .SPECIAL_TERMINATE_USER
 }
